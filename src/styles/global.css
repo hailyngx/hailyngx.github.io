@@ -399,6 +399,7 @@ del {
   border: 0.7px solid var(--rule-soft);
   font-size: 0.88rem;
   text-align: left;
+  white-space: pre-wrap;
 }
 
 .prose ul,
@@ -529,7 +530,80 @@ html[data-theme="night"] .term-pixel {
   margin-left: 0.75rem;
 }
 
+.trial-jump {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 1.5rem;
+  font-size: 0.88rem;
+}
+
+.trial-jump a {
+  text-decoration: none;
+}
+
+.trial-jump a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.5px;
+  text-underline-offset: 0.16em;
+}
+
+.trial-lead {
+  margin: 0 auto 1.35rem;
+  width: min(32rem, 100%);
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 0.96rem;
+  font-style: italic;
+}
+
+.prose .clock,
+.prose .score,
+.clock,
+.score {
+  list-style: none;
+  margin: 0.7rem 0 1rem;
+  padding: 0;
+}
+
+.clock li,
+.score li {
+  display: grid;
+  gap: 0.35rem 0.85rem;
+  padding: 0.42rem 0;
+  border-bottom: 0.7px solid var(--rule-soft);
+  text-align: left;
+}
+
+.clock li {
+  grid-template-columns: 6.4rem 1fr;
+}
+
+.score li {
+  grid-template-columns: 4.4rem 1fr;
+}
+
+.clock b,
+.score b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.score span,
+.clock span {
+  color: var(--ink-soft);
+}
+
 @media (max-width: 640px) {
+  .nav {
+    gap: 0.65rem;
+  }
+
+  .header-tools {
+    gap: 0.55rem;
+  }
+
   html {
     font-size: 17px;
   }

@@ -5,7 +5,7 @@ import "../styles/global.css";
 interface Props {
   title: string;
   description?: string;
-  current?: "home" | "about";
+  current?: "home" | "about" | "trial";
 }
 
 const { title, description = "Notes from Haily Nguyen.", current } = Astro.props;
@@ -63,6 +63,7 @@ const siteName = "haily nguyen";
         <div class="header-tools">
           <nav class="nav" aria-label="Primary">
             <a href="/" aria-current={current === "home" ? "page" : undefined}>Notes</a>
+            <a href="/trial" aria-current={current === "trial" ? "page" : undefined}>Trial</a>
             <a href="/about" aria-current={current === "about" ? "page" : undefined}>About</a>
           </nav>
           <button class="theme-toggle" type="button" data-theme-toggle>
