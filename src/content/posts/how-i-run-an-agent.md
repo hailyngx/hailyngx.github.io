@@ -22,11 +22,11 @@ A tool-calling agent will look finished before a change has been shown to help. 
 
 On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four calls a task. That was a single run. It is not a claim yet.
 
-This post is the kit. It covers what the other machine needs, the order of the work, and the rules that keep the number honest. The cart agent at the end is one time I used it. The files are [hailyngx/trial-template](https://github.com/hailyngx/trial-template).
+This post is the kit. It covers what the other machine needs, how Claude Code is opened, the order of the work, and the rules that keep the number honest. The cart agent at the end is one time I used it. The files are [hailyngx/trial-template](https://github.com/hailyngx/trial-template).
 
 ## The other machine
 
-The kit assumes a Mac. Three things have to be there before `setup.sh` is worth running. Claude Code is set up after the clone, because the session has to start inside the kit.
+The kit assumes a Mac. Copy it with `cp -R` or `git clone`. A copy that skips hidden folders drops `.claude/`, and with it every skill and agent. After the copy, `ls .claude/skills` lists 9 and `ls .claude/agents` lists 4.
 
 **uv, and a Python the SDK will accept.** System Python on this machine is 3.9. The SDK needs 3.10 or later. `setup.sh` asks uv for 3.13 and then only `.venv/bin/python` is used. Plain `python` and plain `pytest` are how a paid script gets imported by accident.
 
@@ -34,33 +34,52 @@ The kit assumes a Mac. Three things have to be there before `setup.sh` is worth 
 brew install uv
 ```
 
-**A key that is never printed.** Either `ANTHROPIC_API_KEY` is already in the environment for one command, or the Keychain has an item named `anthropic-api-key`. Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, the chat, or the shell profile. An exported key makes Claude Code offer to skip its own login and bill that key for the session.
+**The night before, about fifteen minutes.** Update the desktop app (Claude menu, Check for Updates) and the CLI (`claude update`). Sign in with the account for this work, or a personal one, not an employer account. `/status` shows which account is active. Save the API key to the Keychain, below, unless the day hands you one. Dry-run the kit on a throwaway copy and read every line: each one should be a check or an expected warning. Go easy on Claude that evening. Usage resets on a rolling five-hour window and a weekly one. Check `/usage` in the morning.
 
 ```bash
-security add-generic-password -s anthropic-api-key -a "$USER" -w
+cp -R trial-template /tmp/t && cd /tmp/t && bash setup.sh
 ```
 
-**The machine stays awake for a paid run.** Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. That looks like an agent failure if you only read the score. For anything longer than a minute, run this in another terminal and leave it until the eval exits:
+On the morning of the work, from the real copy:
+
+```bash
+git clone https://github.com/hailyngx/trial-template.git ~/trial
+cd ~/trial
+bash setup.sh --allowlist --hooks
+```
+
+`setup.sh` spends no money. It creates the venv, installs `anthropic` and `pytest`, runs the kit tests on a fake client, proves the harness, ignores `.claude/worktrees/`, makes the first git commit if the folder is not already a repo, and checks the key without printing it. `--allowlist` writes `allowlist.example.json` into `.claude/settings.json`, so python, pytest, and git stop asking. That allows `python3 *`, which means any code. Fine in `~/trial` only. `--hooks` adds a Stop hook that runs the unit tests before a turn ends, and a status line with the model, context percent, and session cost. The status line needs `jq` (`brew install jq`). The hook runs unit tests only, never a paid eval. Both flags are optional. Leave them off and permissions stay as they were. They are committed with the first commit, so a worktree gets them too. `bash setup.sh --help` lists the flags. `bash setup.sh --venv-only` is what a new worktree runs first, because a worktree starts without `.venv`.
+
+**The key is never printed, and it is never exported.** Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, the chat, `~/.zshrc`, or `~/.zshenv`. An exported key makes Claude Code bill that key instead of the subscription, and `claude -p` does it without asking. `setup.sh` warns if it finds one. If the day hands you a key as an environment variable, use it for paid commands, and start Claude Code from a shell that does not have it.
+
+```bash
+security add-generic-password -U -a "$USER" -s anthropic-api-key -w
+```
+
+**The machine stays awake for a paid run.** Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. For anything longer than a minute, run this in another terminal and leave it until the eval exits:
 
 ```bash
 caffeinate -i
 ```
 
-Then:
-
-```bash
-git clone https://github.com/hailyngx/trial-template.git ~/trial
-cd ~/trial
-bash setup.sh
-```
-
-`setup.sh` spends no money. It creates the venv, installs `anthropic` and `pytest`, runs the kit tests on a fake client, proves the harness, makes the first git commit if the folder is not already a repo, and checks that a key exists and that `api.anthropic.com` answers. It does not print the key.
-
 Write the problem into `PROMPT.md`. That file is not in the clone.
 
-### Claude Code
+### Opening Claude Code
 
-Claude Code is the session that drives the day. The key on a paid command is what the system under test spends. They are not the same login. Install Claude Code before the first session, then open a new terminal so `claude` is on the path. The installer prints nothing while it downloads.
+The session has to be opened on `~/trial`. A session with no folder runs in a scratch directory that is deleted with the session, and the skills do not load there.
+
+In the desktop app: Code tab, then New (`Cmd+N`), then Local, then choose `~/trial`. Leave Worktree off for the main session. It owns `main` and does the merging. Mode is Accept edits. Model is Opus for kickoff and for the eval design. `/model` switches it later.
+
+In a terminal, from a shell that does not have `ANTHROPIC_API_KEY` set:
+
+```bash
+cd ~/trial
+claude
+```
+
+The first run opens a browser to log in. The account is Pro, Max, Ultra, Team, Enterprise, or Console. The free plan does not include Claude Code. Type `/` and the menu should include `/trial-kickoff` through `/present`, and `/slide-note`. If `/trial-kickoff` is missing, the session is not in the trial folder, or `.claude/` was lost in the copy.
+
+Install, if `claude` is not already on the path. Open a new terminal after it finishes. The installer prints nothing while it downloads.
 
 ```bash
 curl -fsSL https://claude.ai/install.sh | bash
@@ -68,34 +87,29 @@ claude --version
 claude doctor
 ```
 
-`claude --version` prints a version and `(Claude Code)`. `claude doctor` checks the install and the settings files without starting a session. The account has to be Pro, Max, Ultra, Team, Enterprise, or a Console account. The free plan does not include Claude Code. Use the account for this work, or a personal one. Not an employer account. Start with a fresh usage window.
+### Lanes
 
-Start the session from the kit directory, after `setup.sh`, and from a shell that does not have `ANTHROPIC_API_KEY` exported:
+Two or three at a time. Review is the bottleneck. Commit before a lane starts. A worktree begins at the last commit. Commit inside a worktree before archiving it. Archiving can drop uncommitted work.
 
-```bash
-cd ~/trial
-claude
-```
+- A scoped change, while the main session keeps planning: tell it to use the implementer, and give the eval command. The implementer is Sonnet, in its own worktree, and it reports a diff, an eval row, and a branch.
+- A side task you steer: in the desktop app, `Cmd+N`, the same folder, Worktree on. The first message is `bash setup.sh --venv-only`, then the task. In a terminal, `claude -w <name>`, with the same first message.
+- A background lane: `claude --agent implementer --bg --name <lane> "<task and the eval command>"`.
+- A fork of the current conversation: `/subtask`. It inherits the whole context and costs more. Use it sparingly.
+- A second opinion: `skeptic`, `triager`, or `crosscheck`. They are read-only, so they do not need a worktree.
 
-The first run opens a browser to log in. A session started anywhere else does not see this project's `.claude/skills` or `.claude/agents`. From `~/trial` it reads `CLAUDE.md` on its own. The skills are `/trial-kickoff`, `/build-eval`, `/baseline`, `/error-analysis`, `/iterate`, `/freeze`, `/present`, and `/paid-run`. `/paid-run` does not run unless you type it. The agents are the implementer, on Sonnet, and the skeptic, on Opus.
+Review the diff, then `git merge` the branch in the main session.
 
-The default asks before each command. To be asked less, put the allowlist on this project only, then pick Accept edits in the mode picker. If `~/trial/.claude/settings.json` does not exist yet, the example is the whole file:
+Enter while Claude is working sends a steer. It reads the message after the current step. Esc and the stop button interrupt immediately. To queue work, say not to stop, and what to do when the current step is done. Unrelated work is another lane.
 
-```bash
-cp allowlist.example.json .claude/settings.json
-```
+`/usage` at lunch. Lanes run on Sonnet, and the main session can drop to Sonnet for a routine phase. `/compact` at the end of a long phase. `/clear` between phases is safe, because the state lives in `DESIGN.md`, `NOTES.md`, `results/RESULTS.md`, and `slides/story.jsonl`. Check what is in context with `/context`. Shift+Tab is plan mode, and it comes before anything big. After two corrections that do not land, `/clear` and write the prompt again with what you learned. Git commits are the checkpoints. `/rewind` covers Claude's file edits, not commands it ran in Bash. `/effort high` for the eval design and the error analysis. One hard turn can take `ultrathink`.
 
-If that file already exists, add the example's `allow` and `deny` entries to its `permissions`. The allow list is python, uv, the git commands the day uses, and `ls`, `head`, `tail`, `wc`. `git push` and `rm -rf` are denied, and so is reading `.env`. Allowing `python3 *` lets any code run. That is acceptable in `~/trial`. It is not acceptable in the home directory, so this file does not go in `~/.claude/settings.json`.
+Seeing the lanes. `/agent-tracker` opens the Agents pane if that plugin is installed: each session's title, what it is doing, and your last message, refreshed every five seconds, with no token cost. The install, once, is `claude plugin marketplace add ~/projects/claude-mods` and `claude plugin install agent-tracker@local-mods --scope user`, then a new session or `/reload-plugins`. Without it, Option-click two sessions in the desktop sidebar, or run `claude agents` (Space peeks without attaching) and `claude logs <name>`. `/tasks` lists the background subagents in the current session.
 
-Then, in that session:
-
-```text
-/trial-kickoff
-```
+If Claude Code asks to use an API key, or the bill is on the API, `ANTHROPIC_API_KEY` was set where the session started. `unset` it and start the session again. If a worktree says `.venv/bin/python` is missing, run `bash setup.sh --venv-only` there. If `git status` lists `.claude/worktrees/`, run `setup.sh` again so the ignore rule is present, and commit `.gitignore`.
 
 ## The order
 
-Eight skills. Seven of them are the day, in this order. `/paid-run` is not a phase. It is the only way a command is allowed to spend money, and it runs only when it is typed. If twenty minutes pass with no progress, cut scope. Do not push harder on the same approach.
+`/trial-kickoff`, then `/build-eval`, `/baseline`, `/error-analysis`, `/iterate` about three times, `/freeze`, `/present`. `/slide-note` is not a phase. It logs anything worth telling, as you go, so that by the deck `python3 slides/deck.py` has already written most of it. `/paid-run` is the only way a command is allowed to spend money, and it runs only when it is typed. If twenty minutes pass with no progress, cut scope.
 
 | When | Skill | Done when |
 |---|---|---|
@@ -105,10 +119,11 @@ Eight skills. Seven of them are the day, in this order. `/paid-run` is not a pha
 | 12:30 | `/error-analysis` | a taxonomy and one hypothesis are in `NOTES.md` |
 | 12:45 | `/iterate` | each change has a row and a keep or a revert |
 | any | `/paid-run` | the cost was stated, the run is not `INVALID`, and it is logged |
+| always | `/slide-note` | the deck can be rebuilt from the log |
 | 3:30 | `/freeze` | tests pass, and the claim has been through the skeptic |
 | 4:00 | `/present` | `slides/check.js` is clean, and every slide has notes |
 
-Code freeze is 3:30 unless the problem says otherwise. A baseline number before lunch is not optional. About three changes fit before the freeze. After two changes that do not help, go back to error analysis instead of tuning the prompt again.
+Code freeze is 3:30 unless the problem says otherwise. A baseline number before lunch is not optional. About three changes fit before the freeze. After two changes that do not help, go back to error analysis instead of tuning the prompt again. Give every task a check: the command, and the output, not a claim that the tests passed. Write the important eval cases yourself, so the same model does not write both the tests and the code.
 
 ### Kickoff, and no code yet
 
@@ -117,7 +132,6 @@ Read `PROMPT.md` twice, and anything it points at. List every input, with its fi
 - The problem: who has it, and what good looks like. Three or four sentences.
 - One metric, computable by code. The exact definition, which cases it applies to, and what a pass is. Cost, p95, and a quality judge can sit beside it. They are not the target.
 - Assumptions, each one testable. Non-goals, named.
-- Risks and guardrails, in three or four lines. Which text the model reads that a third party could have written. Which actions it can take, and which of those a person has to confirm. What private data it can see. The worst plausible failure, and the check that catches it. Untrusted input, actions, and private data together are the dangerous combination, so the page says how the design keeps them apart.
 - Three questions whose answers change the design. Which error costs more. What counts as success on an ambiguous or impossible input. Whether the provided data represents the held-out set, and what the spend budget is.
 - A plan through the freeze, with an exit criterion on every block.
 
@@ -133,7 +147,9 @@ Buckets exist so the score can be split. `typical`. `hard` or `edge`, for a tigh
 
 If a label can be computed, by a solver or a constraint check, write the checker and prove every label. Hand labels go wrong. `.venv/bin/python evals/check_cases.py` has to pass.
 
-`evals/scorer.py` is the metric. Deterministic checks first: correctness, schema, constraints, grounding. A fact or an id that the user sees has to come from a tool or a data source in that run. Each check returns true, false, or `None` when it does not apply, so it cannot pass for free. The return is `passed`, `score`, `checks`, and `failed`. One headline number. If quality needs a judgment, an LLM judge is a second number, calibrated on about 20 cases labeled by hand. It is never the headline.
+`evals/scorer.py` is the metric. Deterministic checks first: correctness, schema, constraints, grounding. A fact or an id that the user sees has to come from a tool or a data source in that run. Each check returns true, false, or `None` when it does not apply, so it cannot pass for free. The return is `passed`, `score`, `checks`, and `failed`. One headline number.
+
+If quality needs a judgment, tone or helpfulness or a fact inside free text, `src/judge.py` is a separate number. It asks yes or no, on Sonnet by default. Label about 20 outputs yourself, then `.venv/bin/python evals/calibrate_judge.py labels.jsonl`. Trust it only at kappa 0.6 or better. It is never the headline.
 
 Prove the harness before any paid call. Oracle is 100. Always-none is 0. Crasher is 0, and every case is an error. Then add a floor to `evals/baselines.py`, rules or a regex, no model, and record it. That is the number the real system has to beat.
 
@@ -144,27 +160,25 @@ done
 .venv/bin/python evals/run_eval.py --system evals.baselines:floor --label "floor"
 ```
 
-Commit `Eval set + scorer`. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in `NOTES.md`, and re-run every row that will be compared.
+Commit `Eval set + scorer`. Then `/slide-note eval`, with the case mix and the harness numbers. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in `NOTES.md`, and re-run every row that will be compared.
 
 ### The baseline
 
-The simplest shape that could work. One model call into a structured output, or, when tools are required, `examples/agent_example.py` copied into `src/system.py` with this problem's tools. Exactly two terminal tools, one for done and one for ask. `src/agent_loop.py` already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. A tool result sent back to the model is capped at 6000 characters. The trace marks a cut as `truncated`. If that shows up, the tool should return less. Do not raise the cap. A bad argument comes back as an error the model can read and fix. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.
-
-Tools stay few. Wrap the API this problem actually needs, rather than exposing every endpoint. Each description says when to use the tool, gives one or two example calls, and says what comes back, including the empty case. An example fixes a wrong parameter better than another sentence of prose. Results are short: ids and the fields the model needs, not the whole record.
+The simplest shape that could work. One model call into structured output, using `structured()` from `src/llm.py` when the task is extraction or classification, so the JSON matches a schema and nothing is parsed by hand. Or, when tools are required, `examples/agent_example.py` copied into `src/system.py` with this problem's tools. Exactly two terminal tools, one for done and one for ask. `src/agent_loop.py` already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.
 
 The system prompt is static, so it caches. Per-request values go in the user message. The prompt states policy. It does not mention eval cases, and it does not recite the scorer. Model and effort come from `TRIAL_MODEL` and `TRIAL_EFFORT`.
 
-Tests use the fake client in `tests/fakes.py`: the request shape, one path that works, one that fails. `.venv/bin/python -m pytest -q`, then commit. `/paid-run smoke` runs three cases and prints the usage. Read every output. The cost per case should be sane, and cache reads should be above zero after the first call when the system calls the model more than once. Then `/paid-run full` with a label like `baseline: claude-opus-5-5 medium`. Append the row to `NOTES.md` and go to error analysis.
+Tests use the fake client in `tests/fakes.py`: the request shape, one path that works, one that fails. `.venv/bin/python -m pytest -q`, then commit. `/paid-run smoke` runs three cases and prints the usage. Read every output. The cost per case should be sane, and cache reads should be above zero after the first call when the system calls the model more than once. Then `/paid-run full` with a label like `baseline: claude-opus-5-5 medium`. Append the row to `NOTES.md`. `/slide-note` gets a `design` entry, with a `--flow` diagram, and a `result` entry with `--metric`. Then go to error analysis.
 
 If most cases error, fix the plumbing. Errors are infrastructure until they are shown to be something else.
 
 ### Reading the failures
 
-Load the newest `results/*.jsonl` whose row in `results/RESULTS.md` is not `INVALID`. For each failure, read the input, the output, the expected value, which checks failed, the note, the error, and the trace. Read every failure if there are 20 or fewer. Otherwise read 20, spread across buckets, and paste the real output rather than a paraphrase.
+`.venv/bin/python evals/failures.py` groups the newest run by the check that failed, with the expected value, the output, and the tool trace. Add `--bucket` or a file path to narrow it. Skip a run that `results/RESULTS.md` marks `INVALID`. The triager can do this read-only, in parallel, and it comes back with one fix and the case ids that fix should flip.
 
-Group them into two to five categories by root cause. "Treats ingredients as a meal" is a cause. "The servings check failed" is a symptom. Counts, and one or two case ids, per category. Then say which kind it is: a bug in the plumbing, a policy the prompt never states, a thing the model cannot do, or a label problem. A label problem is reported. It is not quietly fixed.
+Read every failure if there are 20 or fewer. Otherwise read 20, spread across buckets, and paste the real output rather than a paraphrase. Group them into two to five categories by root cause. "Treats ingredients as a meal" is a cause. "The servings check failed" is a symptom. Then say which kind it is: a bug in the plumbing, a policy the prompt never states, a thing the model cannot do, or a label problem. A label problem is reported. It is not quietly fixed.
 
-Pick one change for the biggest fixable group, and name the cases it should flip, and what must not move. Write the taxonomy and that choice into `NOTES.md`.
+Pick one change for the biggest fixable group, and name the cases it should flip, and what must not move. Write the taxonomy and that choice into `NOTES.md`. `/slide-note finding` logs the top category, with one or two `--example` rows.
 
 ### One change
 
@@ -172,68 +186,47 @@ State the change and the hypothesis in one line. Commit first. The implementer's
 
 A one-line prompt change can be made directly. Anything larger goes to the implementer, with the change, the files, the constraint that `evals/` is frozen, and the eval command. At most two at once, and only on different files. Read the diff, then `git merge` the branch it names.
 
-`pytest`, then `/paid-run full` with a label that says what changed. Compare with the previous row by case id. Keep or revert, and write why:
+`pytest`, then `/paid-run full` with a label that says what changed. Compare with the previous row by case id:
+
+```bash
+.venv/bin/python evals/failures.py --diff <before>.jsonl <after>.jsonl
+```
+
+Keep or revert, and write why:
 
 ```text
 HH:MM | change | score (per bucket), $/case, p95, errors | keep/revert | why
 ```
 
-`NOTES.md` starts with a regression line. When a change is kept, the ids it fixed go on that line. Before any later change is kept, those ids still have to pass. `--ids` with `--no-record` is the quick check. Breaking one means revert, unless the trade is written down. A case that only passes some of the trials does not go on the list until it passes all of them.
+Then `/slide-note`. A kept change is a `decision` entry: chose, over, because, revisit. A revert is a `reversal`. Either way, a `result` entry carries the new number.
 
-```text
-REGRESSION: <ids fixed by kept changes>
-```
-
-Before a number goes on a slide, the skeptic gets the claim in the form "X raised the score from A to B because Y." If the gain is under about 10 points, or it rests on one trial, `/paid-run confirm` runs three trials first.
+Before a number goes on a slide, the skeptic gets the claim in the form "X raised the score from A to B because Y." If the gain is under about 10 points, or it rests on one trial, `/paid-run confirm` runs three trials first. Once the quality holds, `evals/sweep.py --dry-run` prices a model and effort sweep, and the sweep itself goes through `/paid-run`. That is the tradeoff of the same score for less money.
 
 ### Freeze
 
-Stop features. Revert anything half-done. If the best row is not three trials yet and the budget allows, confirm it. Otherwise the number is labeled "single run" everywhere it appears. The skeptic runs on the final claim, and the sentence that survives is the one that gets repeated.
+Stop features. Revert anything half-done. If the best row is not three trials yet and the budget allows, confirm it. Otherwise the number is labeled "single run" everywhere it appears. The skeptic runs on the final claim, and the sentence that survives is the one that gets repeated. `crosscheck` is the second model family, at milestones only: the eval design, a merged change, or this final claim. What it says is a hypothesis until it is checked at a file and a line.
 
-`pytest`. Then `git diff` of `evals/` from the eval commit, to show the scorer and the cases are unchanged, or that every change is explained in `NOTES.md`. The README has to be enough for someone else to rerun it: what it does, setup, eval, the results table, and the known holes. Write down one happy-path command and one interesting failure. `NOTES.md` gets a "what I would do next" list, ranked by value per hour, with a cost on each row. Commit `Freeze`, then `/present`.
+`pytest`. Then `git diff` of `evals/` from the eval commit, to show the scorer and the cases are unchanged, or that every change is explained in `NOTES.md`. The README has to be enough for someone else to rerun it: what it does, setup, eval, the results table, and the known holes. Write down one happy-path command and one interesting failure. `NOTES.md` gets a "what I would do next" list, ranked by value per hour, with a cost on each row. `/slide-note next` logs the top few, and two or three `question` entries for the open decisions. Commit `Freeze`, then `/present`.
 
 ### The deck
 
-About eleven slides. One claim per slide, and the title is the claim, short enough to sit on one line. Every figure traces to a row in `results/RESULTS.md` or a line in `NOTES.md`. Nothing is invented.
-
-1. The result in one number, with the caveat.
-2. The problem and the one metric, plus assumptions and non-goals.
-3. What was built, as text beside a figure.
-4. How it was evaluated: the buckets, and the harness self-tests.
-5. The results table: floor, baseline, then each change, with the score, the buckets, dollars per case, and p95.
-6. The error analysis, baseline against after.
-7. Tradeoffs: chose, over, because, revisit if.
-8. How the work was split, including what was caught before any money was spent.
-9. What would run for real, as a diagram plus three or four numbered tradeoffs. This is where the guardrails from `DESIGN.md` go: what is untrusted, and what a person has to confirm.
-10. Next work, ranked by value per hour, with a cost. Two or three of these come from the list below, each with the trigger that would justify building it.
-11. Three open decisions, each with a way to decide it.
-
-These are not built today, on purpose. Each one is said as "not built, because of what the day showed; I would add it when the trigger is true, and I would measure it by the metric." None of them is claimed to be needed without a trigger.
-
-- Memory across sessions, once people repeat themselves and personalization is a stated goal. The check is that repeat requests drop, and that nothing leaks across users.
-- Context compaction, once long loops get more expensive or worse as they grow. Quality and dollars per task should stay flat as the turn count grows.
-- Tool search, once there are more than about 15 to 20 tools, or the tool definitions dominate the input tokens. Input tokens per call should drop without worse tool choice.
-- Decision traces, once a choice needs review or an audit. A reviewer should be able to answer why it did something from the log alone.
-- Online eval, once real users exist and the live requests drift from the case set. The live score should track the offline score, and new failure types should land back in the cases.
-
-The trace already written to `results/*.jsonl` is the start of the last two.
-
-Copy `slides/build.py` to `slides/deck.py`. Keep the CSS, the helpers, and the script. Set the output to `slides/deck.html` and run `python3 slides/deck.py`. On a 1280×720 slide the body is at least 24px and nothing is under 16px. Type is not shrunk to fit. Cut words, or split the slide. Diagrams use `node`, `group`, `edge`, and `lab`. Blue is the thing being discussed. Grey is external. Green is a success or an end state. Yellow is in progress. Red is a failure or a fallback. A solid arrow is a call. A dashed arrow is async or optional. A red arrow is a failure path. Verbs go on the arrows, and labels do not touch them.
-
-Speaker notes on every slide say what to say, and which caveat to raise. Serve the folder and paste `slides/check.js` into the browser console. Fix what it reports, then look at every slide.
+`/slide-note` is how the deck stays current. One entry per thing worth telling, and the title is a claim of about eight words. A number has to trace to a results file or a command, in `--evidence`. `--notes` is what to say, including the caveat. Rebuild with `python3 slides/deck.py`. `python3 slides/story.py list` and `drop` fix a bad entry. The HTML is not where numbers get edited.
 
 ```bash
+python3 slides/story.py add result "Baseline reaches 81%" --metric "81%" --evidence results/<file>.jsonl -b "single run, n=40"
 python3 slides/deck.py
 python3 -m http.server -d slides 8765
 ```
 
-The layouts are the template at the top of this page.
+The kinds are `design` (with `--flow`), `eval`, `result` (with `--metric`), `finding` (with `--example`), `decision`, `reversal`, `process`, `next` (with `--cost`), and `question`.
+
+About eleven slides come out of that log, plus `DESIGN.md` and `results/RESULTS.md`. One claim per slide. A custom slide, such as the production diagram, is added in `slides/deck.py` with the helpers in `slides/build.py`: `node`, `group`, `edge`, `lab`, `figure`, `cards`. On a 1280×720 slide the body is at least 24px and nothing is under 16px. Type is not shrunk to fit. Blue is the thing being discussed. A red arrow is a failure path. Verbs go on the arrows, and labels do not touch them. Paste `slides/check.js` into the browser console, fix what it reports, then look at every slide.
+
+The layouts those helpers draw are the template at the top of this page.
 
 ## Spending money
 
 `/paid-run` takes `smoke`, `full "label"`, or `confirm "label"`. State the cost before the command: dollars per case from the last `results/smoke.jsonl`, times cases, times trials. If there is no smoke result yet, the mode is `smoke`. If the estimate is over about $5, or over 20% of the budget that is left, stop and ask.
-
-The key is prefixed on the command and never echoed.
 
 ```bash
 ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
@@ -245,33 +238,33 @@ ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
 ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
   .venv/bin/python evals/run_eval.py --system src.system:run --trials 3 --workers 4 --label "<claim>"
 
-ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
-  .venv/bin/python evals/run_eval.py --system src.system:run --ids c01 c02 --no-record
+.venv/bin/python evals/failures.py
+.venv/bin/python evals/sweep.py --dry-run
 ```
 
-One run, in the foreground. A second copy is not started while the first is still going. `INVALID` means more than 10% of rows failed with an infrastructure error: connection, timeout, overloaded, rate limit, internal server. That score is not reported. Fix the cause and re-run. A refusal, a turn limit, or a missing terminal tool is a real failure, and it counts. Compare the logged dollars with the estimate. Append the `NOTES.md` line, and commit `RESULTS.md` and `NOTES.md`.
+One run, in the foreground. A second copy is not started while the first is still going. `INVALID` means more than 10% of rows failed with an infrastructure error. That score is not reported. A refusal, a turn limit, or a missing terminal tool is a real failure, and it counts. `--no-record` writes nothing, which is the flag for a debug run and for a skeptic who is re-measuring. With about 40 cases, under about five points is noise. A number that will be repeated needs `--trials 3` and the printed ±, or it is labeled a single run. The score is always shown per bucket.
 
-`--no-record` writes neither a jsonl nor a table row. That is the flag for a debug run and for a skeptic who is re-measuring. With about 40 cases, under about five points is noise. A number that will be repeated needs `--trials 3` and the printed ±, or it is labeled a single run. The score is always shown per bucket.
-
-On a three-trial run the mean is not the reliability number. The runner also prints the share of cases that pass all three trials, the share that pass at least one, and the flaky ids. A case that passes two times out of three is a coin flip, and the mean hides it. The `RESULTS.md` cell carries the ± and the all-three rate, so a table started earlier in the day stays aligned.
-
-Defaults, if the environment does not override them: `TRIAL_MODEL=claude-opus-5-5` and `TRIAL_EFFORT=medium`. Swapping either one is a rerun, not a patch.
+Defaults, if the environment does not override them: `TRIAL_MODEL=claude-opus-5-5` and `TRIAL_EFFORT=medium`. Swapping either one is a rerun, not a patch. Effort defaults to medium. `/effort high` is for the eval design and the error analysis.
 
 ## The model
 
-`src/llm.py` is the only file that imports the SDK. Every call logs tokens, cache reads, dollars, and latency. An unknown model costs nothing until its prices are written in `PRICES`, which is the reminder to write them down before quoting a dollar figure. The prices in the file are list prices. Check the console after the smoke run before a dollar amount goes on a slide. The cache-write price is an assumption, 1.25× input for a five-minute cache.
+`src/llm.py` is the only file that imports the SDK. Every call logs tokens, cache reads, dollars, and latency. `structured()` is the one-call path to schema-valid JSON. An unknown model costs nothing until its prices are written in `PRICES`. The prices in the file are list prices. Check the console after the smoke run before a dollar amount goes on a slide.
 
 On Opus 5.5 there is no `thinking` parameter. Sending `disabled` returns 400, because thinking is always on. There is no forced `tool_choice`. That is also a 400. Effort goes in `output_config`. There is no `temperature`.
 
 A static system prompt plus `cache_control` set to `ephemeral` is what turns caching on. Per-request values stay in the user message. The assistant `content` is appended unchanged. All tool results go back in one user message. `refusal`, `max_tokens`, and `pause_turn` are handled, not ignored.
 
-The contract the runner calls is `run(inp, ctx)`. It returns `output`, `usage` with `llm_calls` and `cost_usd`, and optionally `note` and `trace`. The artifact that gets scored is the output of that contract, not a sentence read generously. No file under `src/` reads `evals/`. The system never sees `expected` or `bucket`.
+The contract the runner calls is `run(inp, ctx)`. It returns `output`, `usage` with `llm_calls` and `cost_usd`, and optionally `note` and `trace`. No file under `src/` reads `evals/`. The system never sees `expected` or `bucket`.
 
-## The two roles
+## The four roles
 
-The implementer is a Sonnet session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. It returns the diff, the eval row, and the branch name. Review the diff, then merge. The file is `.claude/agents/implementer.md`.
+The implementer is a Sonnet session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. Review the diff, then merge. At most two at once, on different files.
 
-The skeptic is an Opus session with read, search, and shell. It changes no files. It assumes the headline is wrong, and it looks for leakage, for a prompt that only works on the eval set, for a cherry-picked run, for a gain inside the noise, for a score that rose because the system took the easy outcome more often, for an edit to the harness, and for a quality win that hid a worse bill. Its verdict is HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survives. It may re-run once, with `--no-record`, and only if variance is the open question. The file is `.claude/agents/skeptic.md`.
+The skeptic is an Opus session with read, search, and shell. It changes no files. It assumes the headline is wrong. Its verdict is HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survives. It may re-run once, with `--no-record`, and only if variance is the open question. Run it before a number goes on a slide, and again at the freeze.
+
+The triager is Sonnet and read-only. Right after a run with failures, it returns a root-cause table and one fix, with the cases that fix should flip. It can run while the main session keeps working.
+
+`crosscheck` is Sonnet driving the Codex CLI, read-only, and it falls back to a fresh-context review if Codex is not there. Use it at milestones, not on every edit. A finding counts only after it is checked at a file and a line. Tell a reviewer to look at correctness, and to skip style.
 
 ## One run of it
 
