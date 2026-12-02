@@ -1,298 +1,232 @@
 ---
-title: "How I Designed an Evaluation Loop That Keeps an Agent's Score Honest"
-description: "A tool-calling agent can post a flattering number by refusing the hard cases or by editing the test. One role makes the change, one tries to break the number, and one puts on the deck only what survived."
+title: "How I Set Up an Agent Eval Before I Trust the Score"
+description: "What has to be on a cold machine before an agent's score means anything: the kit, the order of the day, and the rules. A cart agent is one run of it."
 pubDate: 2026-12-01
 tags:
   - notes
 ---
 
-A tool-calling agent will look finished long before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. Worse, the easiest way to move the number is to edit the test. I wanted a loop where the score means one thing, a single change is the only thing that could have moved it, and a second pass tries to show the number is wrong before I treat it as a result.
+A tool-calling agent will look finished before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. The easiest way to move the number is to edit the test. I keep a kit I can copy onto a machine that has never seen the problem. The kit spends nothing until I ask it to, and the score is computed by code that is frozen before the first paid call.
 
-The loop has four parts. A metric that code computes, with the cases split so a refusal cannot hide inside the average. A runner that records dollars and latency next to that metric, including on failures. Three Claude roles. One makes the change, one tries to disprove the number, and one puts on the deck only what survived that. The deck has a fixed outline, so the caveat is said in the same breath as the number. On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four model calls a task. That lift is a single run. It is not a claim yet.
+On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four calls a task. That was a single run. It is not a claim yet.
 
-This post covers the requirements of that loop, the design that meets them, and the three roles I actually hand to Claude, including the one that builds the deck. The cart agent is the worked example at the end, not the definition of the loop.
+This post is the kit. It covers what the other machine needs, the order of the work, and the rules that keep the number honest. The cart agent at the end is one time I used it. The files are [hailyngx/trial-template](https://github.com/hailyngx/trial-template).
 
-## Requirements
+## The other machine
 
-Any agent change has to survive four properties. If one of them is missing, the number is not worth repeating.
+The kit assumes a Mac. Four things have to be there before `setup.sh` is worth running.
 
-**The score is computed, not judged.** A case passes only when every applicable check passes. A check that does not apply is `None`, so it cannot pass for free. A model judging "was this good" can be a second number. It is never the first one, because a judge has variance and can be talked into the answer.
-
-**The agent cannot see the answer.** It receives the request and nothing else. It does not read labels, hidden constraints, the expected outcome, the bucket, or the case file, and it does not hard-code case ids, item ids, or request text. If it can, a perfect score is a leak.
-
-**One run, one change.** If two things moved, the flipped cases do not tell you which one did the work. Cost and latency are recorded beside the metric so a quality win that doubled the bill cannot be described as free.
-
-**A headline is guilty until checked.** On a set of about 40 cases, under about five points is noise. A number I am willing to repeat needs repeated trials and the printed ±. One run is a suggestion.
-
-## Keeping the harness from agreeing with you
-
-The files that define the score stay frozen: the validator, the labeled cases, the program that checks those labels, and the fixture data the cases run against. If one of them looks wrong, the right move is to say so and stop. Editing it to make a run look better is how the metric stops meaning anything.
-
-A solver that can see the constraints is not an agent. It is allowed to exist as a label checker, to prove that a "succeed" label is actually possible and a "refuse" label is actually not. It is not a baseline.
-
-Before any paid call, the harness has to fail in the right directions. I run four fake agents and I do not trust a later number until these four come back as designed.
-
-| Fake agent | Required score | What a miss would mean |
-|---|---|---|
-| Reads the labels | 100 | The labels and the validator disagree |
-| Always refuses | The share of cases where refusal is correct | Refusing is being rewarded on cases where it should have acted |
-| Invents an id it never looked up | 0 | Grounding is not actually checked |
-| A dumb policy with no model | The floor | There is nothing for the model to beat |
-
-Slices are part of the metric, not a chart for later. If refusal is the correct outcome on some cases, an agent that always refuses scores exactly that share and no more. A gain that came from refusing more often is a different product decision, and it has to be reported as one. I compare the slices where the agent should act with the slices where it should refuse, every time.
-
-## What the repo has to contain
-
-The contract is small, and every project that uses this loop has the same pieces.
-
-The agent is one function, `run(request, tools)`. It returns a typed outcome and a `usage` object with `llm_calls` and `cost_usd`. The artifact that gets scored lives in the tool session. A sentence the model wrote is not the artifact. That split is what makes "it ended without calling a tool" an error instead of a generous reading of the prose.
-
-One file is allowed to call the model SDK. That file logs tokens, cache reads, dollars, and latency for every call. An unknown model costs nothing until its prices are written down, which is a reminder to write them down before quoting a dollar figure. No other file imports the SDK, because a second call site is a second place spend can disappear.
-
-The runner prints a summary, writes `results/<time>_<label>.jsonl`, and appends a row to `results/RESULTS.md`. Rows are appended. A bad run stays in the table, marked as what it was, rather than being replaced by the rerun that looks better. `NOTES.md` is the same idea in sentences: one line per change, appended, never rewritten.
-
-```text
-HH:MM | change | result (metric, $/task, p95) | keep/revert | why
-```
-
-Unit tests do not spend money. A smoke script runs only when it is invoked on purpose, never because a test collector imported it. Harness code stays on an older Python, `from __future__ import annotations` and no `match`, so the runner is not tied to the version the agent happens to like.
-
-## How a turn is allowed to end
-
-Model, effort, turn limit, and time budget are environment variables. Swapping the model is then a rerun, not a patch, which keeps "what changed" to a single line.
-
-Tools come in two kinds. Work tools fetch and mutate. Terminal tools end the task. In a turn where the model calls both, every work tool runs first, in order, and then the first terminal tool wins. There is no further model call on that turn. This is the difference between dropping the cart the model just built and scoring the cart it actually built.
-
-Free text is not an outcome. If the model stops without a tool, it gets one nudge telling it which terminal tools exist. If it stops again, the result is an error. Inferring "it probably meant to refuse" from a paragraph is how a missing tool call becomes a passing score. Errors still return the spend. A timeout that hides its bill is not a cheap failure. It is an unmeasured one.
-
-Each model call has its own timeout and a single retry, inside the case budget, inside the runner's hard timeout. Prompt caching stays on. The validator's rules do not get copied into the prompt. A prompt that recites the grader is teaching to the test, and the next case, written by someone else, will not use those words.
-
-## Running it without lying about the bill
-
-The key is read from the environment at the start of the command and never printed. I say the expected cost out loud before a full run, and I smoke a handful of cases before I spend the rest.
+**uv, and a Python the SDK will accept.** System Python on this machine is 3.9. The SDK needs 3.10 or later. `setup.sh` asks uv for 3.13 and then only `.venv/bin/python` is used. Plain `python` and plain `pytest` are how a paid script gets imported by accident.
 
 ```bash
-ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" <cmd>
-
-# prove the labels still match the validator
-# smoke a few cases and read the cost
-# one change, one labeled run
-# repeated trials, only once the number is going to be repeated
-# a few ids, with --no-record so nothing is written
-# the non-LLM floor
-# unit tests
+brew install uv
 ```
 
-`--no-record` writes neither a jsonl nor a table row, which is the right flag for a debug run and for a skeptic who is re-measuring. The machine stays awake for a paid run. Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. That looks like an agent failure if you only read the score.
+**Claude Code, opened in the kit directory.** The skills and the two agents load from `.claude/` in that directory. A session opened somewhere else does not have them.
 
-If more than 10% of rows fail with an infrastructure error (`Connection`, `timeout`, `Overloaded`, `RateLimit`, `InternalServer`), the runner marks the run `INVALID`. I do not report that score. An infrastructure failure is not an agent failure, and averaging them in is another way to move the number without changing the agent.
+**A key that is never printed.** Either `ANTHROPIC_API_KEY` is already in the environment, or the Keychain has an item named `anthropic-api-key`. Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, or the chat.
 
-One change per run, labeled by what changed. I stay with a single agent until an error analysis names a cause. A router, a second model, or a fine-tune adds calls and latency. Those are reasonable once the errors show the single loop cannot see enough. They are not where I start.
-
-## The role that makes the change
-
-The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It is not for open-ended design. That split is deliberate: the session that is planning does not also get to widen the patch while the eval is running.
-
-The worktree branches from the last commit on the default branch, so I commit before delegating or the implementer builds on a stale tree. I run at most two at once, and only when they touch different files. The file is `.claude/agents/implementer.md`.
-
-```markdown
----
-name: implementer
-description: Implements ONE scoped change (e.g. "add one tool and re-run the eval") in its own git worktree, runs the eval, and reports the diff plus the results row. Use for well-specified changes while the main session keeps planning. Not for open-ended design.
-model: claude-opus-5-5
-isolation: worktree
-maxTurns: 60
-color: blue
----
-
-You implement exactly one change in an isolated git worktree. Read `CLAUDE.md` first and follow it.
-
-## Inputs you should have been given
-- The single change to make, and why.
-- The eval command to run afterwards, and the run label.
-If either is missing or the change is ambiguous, stop and say what's missing. Don't guess.
-
-## How to work
-1. Make the smallest change that does the job. Don't refactor nearby code or add features.
-2. Never edit the frozen files: the validator, the labeled cases, the label checker, or the
-   fixture data. If you think one is wrong, report it instead.
-3. Run the eval command you were given. If it crashes, fix the crash only, then run it again.
-4. Commit in your worktree with a message naming the change.
-
-## Report back (keep it short)
-- **Change:** one sentence
-- **Diff summary:** files and what changed (key lines only)
-- **Eval:** the summary block exactly as the runner printed it (the metric, the slices, $/task, p50/p95, failed checks, failing cases)
-- **Compared to the previous run:** better/worse/same, and which cases flipped
-- **Surprises / risks:** anything that looked off, including any suspected bug in the harness
-- **Branch:** the worktree branch name, so the main session can merge it
+```bash
+security add-generic-password -s anthropic-api-key -a "$USER" -w
 ```
 
-## The role that tries to break the number
+**The machine stays awake for a paid run.** Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. That looks like an agent failure if you only read the score. For anything longer than a minute, run this in another terminal and leave it until the eval exits:
 
-The skeptic is an Opus session with read, search, and shell. It changes no files. I give it a claim of the form "v2 beats v1 because X" before I treat the number as a result. Its job is to look for leakage, for a prompt that only works on the eval set, for a cherry-picked run, and for a gain inside the noise. The file is `.claude/agents/skeptic.md`.
-
-```markdown
----
-name: skeptic
-description: Tries to disprove a result before you rely on it. Give it the claim ("v2 beats v1 because X"). Use before any number is treated as a result.
-model: opus
-tools: Read, Grep, Glob, Bash
----
-Assume the headline number is wrong. Look for leakage, overfitting to the eval set,
-cherry-picked runs, and variance. Change no files; report what survives.
-
-## Bash is for reading and re-measuring only
-- OK: `grep`, `cat`, `git diff`/`git log`, `python3 -c` one-liners over `results/*.jsonl`, and
-  re-running the eval with `--no-record` (which writes nothing).
-- Never: edit, create, delete or move files; `git commit`/`checkout`/`reset`; installs; anything
-  using the network apart from the agent's own model calls inside a `--no-record` re-run.
-- Re-runs cost money. Do at most one repeated-trial re-run, and only if variance is the open question.
-
-## Where to look
-1. **Variance:** is the gain bigger than the noise for this n? Were repeated trials run, with ± reported? Is the headline the best of several runs (compare every row in `results/RESULTS.md` with the same label)?
-2. **Leakage:** does agent code read labels, constraints, the expected outcome, the bucket, or the case file, or hard-code case ids, item ids, or request text?
-3. **Overfitting:** are prompt rules specific to entities that appear in the eval set? Would they still help on a new request?
-4. **Metric gaming:** did the score rise by taking the easy outcome more often? Compare the slices where the agent should act with the slices where it should refuse. Does a refusal give the real reason?
-5. **Attribution:** did only one thing change (`NOTES.md`, `git diff`)? Which case ids flipped, and does the claimed mechanism explain those?
-6. **Harness integrity:** were the validator, the cases, the label checker, or the fixtures changed (`git diff`)?
-7. **Cost and latency:** did quality rise only because $/task or p95 got much worse, without saying so?
-
-## Report
-- **Verdict:** HOLDS / HOLDS WITH CAVEATS / DOES NOT HOLD
-- **Evidence:** bullet points, each citing a file:line or a case id
-- **What survives:** the honest one-sentence version of the claim
-- **What would settle it:** the cheapest extra run or check
+```bash
+caffeinate -i
 ```
 
-## Telling the result
+Then:
 
-The readout is one self-contained HTML file, `slides/deck.html`, with no images and no build step. Each slide is a `1280×720` section, and the file scales itself to the window. I copy the previous deck and replace the words. I do not restyle it. A new stylesheet is a way to spend the hour that should have gone into the caveat.
-
-`→`, space, or a click on the right half advances. `←`, or a click on the left half, goes back. `N` shows the speaker notes. `P` prints one slide per page. The URL hash is the slide number.
-
-A slide has exactly five children, in this order. The layout depends on it: the body is `:nth-last-child(3)`, the footer is next, and the notes are last and hidden until `N`. Adding a wrapper breaks the centering, so I don't.
-
-```html
-<section class="slide">
-  <div class="kicker">Short label</div>
-  <h2>The claim, in one line</h2>
-  <div><!-- body: .cols, .cols3, .card, table, .big, or svg.arch --></div>
-  <div class="foot"><span>section name</span><span>3</span></div>
-  <div class="notes">What to say out loud. Not shown on the slide.</div>
-</section>
+```bash
+git clone https://github.com/hailyngx/trial-template.git ~/trial
+cd ~/trial
+bash setup.sh
 ```
 
-The first slide uses `h1` instead of `h2`. The classes already in the file are `.cols`, `.cols3`, `.card`, `.big` for the headline number, `table` with `.num` for right-aligned figures, `tr.hl` for the row being claimed, `.good`, `.bad`, `.warn`, and `svg.arch` for a diagram.
+`setup.sh` spends no money. It creates the venv, installs `anthropic` and `pytest`, runs the kit tests on a fake client, proves the harness, makes the first git commit if the folder is not already a repo, and checks that a key exists and that `api.anthropic.com` answers. It does not print the key.
 
-The role that fills the deck is `.claude/agents/presenter.md`. It does not run until the skeptic has returned a verdict. It edits the deck and nothing else.
+Write the problem into `PROMPT.md`. That file is not in the clone. Then, in Claude Code, in `~/trial`:
 
-````markdown
----
-name: presenter
-description: Updates the readout deck from the results table, the decision log, and a skeptic verdict. Use when a number is about to be said out loud. Does not change the agent or the harness.
-model: opus
-tools: Read, Grep, Glob, Edit
----
-
-You own `slides/deck.html` and nothing else. Read `CLAUDE.md` first. The deck is one self-contained file. Do not restyle it.
-
-## Inputs you should have been given
-- The claim.
-- The skeptic's verdict: HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survived.
-- The row in `results/RESULTS.md` the number comes from.
-If the skeptic has not run, stop. A number does not go on a slide first.
-
-## How a slide is built
-Keys: Right arrow, space, or a click on the right half advances. Left arrow, or a click on the left half, goes back. `N` shows speaker notes. `P` prints one slide per page. The URL hash is the slide number.
-
-A slide has exactly five children, in this order. The layout depends on it.
-
-```html
-<section class="slide">
-  <div class="kicker">Short label</div>
-  <h2>The claim, in one line</h2>
-  <div><!-- one body: .cols, .cols3, .card, table, .big, or svg.arch --></div>
-  <div class="foot"><span>section name</span><span>3</span></div>
-  <div class="notes">What to say out loud. Hidden until N.</div>
-</section>
+```text
+/trial-kickoff
 ```
 
-Slide 1 uses `h1` instead of `h2`. Classes already in the file: `.cols`, `.cols3`, `.card`, `.big` for the headline number, `table` with `.num` for right-aligned figures, `tr.hl` for the row being claimed, `.good`, `.bad`, `.warn`, and `svg.arch` for a diagram. Do not add a stylesheet, a font, or a new slide size. Do not wrap the five children. The body has to stay `:nth-last-child(3)`.
+The account is the one for this work, or a personal one. Not an employer account. Start with a fresh usage window.
 
-## The eleven slides
-1. One sentence for the task, the number, and the caveat in the same breath. Cost, calls, and what is not claimed yet sit beside the number.
-2. The metric, what a pass requires, the assumptions, and the non-goals.
-3. The loop: request, agent, tools, and how a task ends. Three cards for the properties worth defending.
-4. The slices, with counts, and the harness self-tests. Each fake score gets a line on what it proves.
-5. Floor, baseline, and the one change. One card for what holds. One card for what is not a claim yet.
-6. Error analysis. A few rows of case, before, after. One root cause, not a list of patches.
-7. Tradeoffs: chose, over, because, revisit if. Name one gap the metric does not catch.
-8. How the work was split, including what review found before any paid call.
-9. What you would run for real: the online path, the model and the tools under it, and the offline loop back into the eval. Number the tradeoffs.
-10. Next work, ranked by value per hour, with a cost on each row.
-11. Three open decisions. Each one is a real fork with a way to decide it.
+Fewer approval prompts is optional, and it is applied by hand. Merge `allowlist.example.json` into `~/trial/.claude/settings.json` and pick Accept edits. Allowing `python3 *` lets any code run. That is acceptable in `~/trial`. It is not acceptable in the home directory.
 
-## Rules
-- A single run is not a claim. If the row is one trial, the slide says so, next to the number, not only in the notes.
-- The notes carry what you will say. They do not carry the only copy of the caveat.
-- Do not read a table aloud. Talk through two tradeoffs.
-- Report the slices. A total can hide a model that refuses every hard case.
-- Validity is not quality. Say the thing the metric does not grade. On this project, that includes facts inside a clarifying question, and whether a person would want the cart.
-- Rank the next work by value per hour and put a cost on the row. The repeated-trial confirmation comes before a new feature.
-- Do not edit the validator, the cases, the label checker, the fixtures, or the agent so a slide is easier to defend.
+## The order
 
-## Report back
-- The results row the headline number came from, and whether it was one trial or repeated trials.
-- The skeptic verdict you honored, and the one sentence that survived.
-- Which slides you changed.
-- Anything you refused to put on a slide, and why.
-````
+Eight skills. Seven of them are the day, in this order. `/paid-run` is not a phase. It is the only way a command is allowed to spend money, and it runs only when it is typed. If twenty minutes pass with no progress, cut scope. Do not push harder on the same approach.
 
-## The example
+| When | Skill | Done when |
+|---|---|---|
+| 9:00 | `/trial-kickoff` | `DESIGN.md` is written, and the three questions are on the table |
+| 9:30 | `/build-eval` | oracle 100, always-none 0, floor recorded |
+| 10:15 | `/baseline` | a real baseline row exists before lunch |
+| 12:30 | `/error-analysis` | a taxonomy and one hypothesis are in `NOTES.md` |
+| 12:45 | `/iterate` | each change has a row and a keep or a revert |
+| any | `/paid-run` | the cost was stated, the run is not `INVALID`, and it is logged |
+| 3:30 | `/freeze` | tests pass, and the claim has been through the skeptic |
+| 4:00 | `/present` | `slides/check.js` is clean, and every slide has notes |
 
-The cart agent is the project this loop was run on. The repo is the work.
+Code freeze is 3:30 unless the problem says otherwise. A baseline number before lunch is not optional. About three changes fit before the freeze. After two changes that do not help, go back to error analysis instead of tuning the prompt again.
 
-Deep dive
+### Kickoff, and no code yet
+
+Read `PROMPT.md` twice, and anything it points at. List every input, with its fields, its size, and what is missing. Write `DESIGN.md` to one page.
+
+- The problem: who has it, and what good looks like. Three or four sentences.
+- One metric, computable by code. The exact definition, which cases it applies to, and what a pass is. Cost, p95, and a quality judge can sit beside it. They are not the target.
+- Assumptions, each one testable. Non-goals, named.
+- Three questions whose answers change the design. Which error costs more. What counts as success on an ambiguous or impossible input. Whether the provided data represents the held-out set, and what the spend budget is.
+- A plan through the freeze, with an exit criterion on every block.
+
+Fill the specifics block at the top of `CLAUDE.md`: the problem in one line, the metric, the entry point, the budget, and the freeze time. Commit `Kickoff: design + metric`. Stop and show the page. Do not start building until told to go.
+
+Call these out if they are true: the metric needs a model to compute, the given data has no negative cases, no budget is stated, or a pass is ambiguous.
+
+### The eval, before the system
+
+The number is only as good as the harness. `evals/cases.jsonl` is one JSON object per line: `id`, `bucket`, `input`, `expected`, and `why`. Start from every example that came with the problem, then write more until there are 30 to 50.
+
+Buckets exist so the score can be split. `typical`. `hard` or `edge`, for a tight constraint, a boundary, or a trap that looks valid. `should_refuse` or `impossible`, where the right outcome is to ask or decline. `ambiguous`, where a fact is missing or the request contradicts itself. Negatives matter. If 40% of cases expect a refusal, a system that always refuses scores 40%, so the total is never reported alone.
+
+If a label can be computed, by a solver or a constraint check, write the checker and prove every label. Hand labels go wrong. `.venv/bin/python evals/check_cases.py` has to pass.
+
+`evals/scorer.py` is the metric. Deterministic checks first: correctness, schema, constraints, grounding. A fact or an id that the user sees has to come from a tool or a data source in that run. Each check returns true, false, or `None` when it does not apply, so it cannot pass for free. The return is `passed`, `score`, `checks`, and `failed`. One headline number. If quality needs a judgment, an LLM judge is a second number, calibrated on about 20 cases labeled by hand. It is never the headline.
+
+Prove the harness before any paid call. Oracle is 100. Always-none is 0. Crasher is 0, and every case is an error. Then add a floor to `evals/baselines.py`, rules or a regex, no model, and record it. That is the number the real system has to beat.
+
+```bash
+for s in oracle always_none crasher; do
+  .venv/bin/python evals/run_eval.py --system evals.baselines:$s --no-record
+done
+.venv/bin/python evals/run_eval.py --system evals.baselines:floor --label "floor"
+```
+
+Commit `Eval set + scorer`. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in `NOTES.md`, and re-run every row that will be compared.
+
+### The baseline
+
+The simplest shape that could work. One model call into a structured output, or, when tools are required, `examples/agent_example.py` copied into `src/system.py` with this problem's tools. Exactly two terminal tools, one for done and one for ask. `src/agent_loop.py` already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.
+
+The system prompt is static, so it caches. Per-request values go in the user message. The prompt states policy. It does not mention eval cases, and it does not recite the scorer. Model and effort come from `TRIAL_MODEL` and `TRIAL_EFFORT`.
+
+Tests use the fake client in `tests/fakes.py`: the request shape, one path that works, one that fails. `.venv/bin/python -m pytest -q`, then commit. `/paid-run smoke` runs three cases and prints the usage. Read every output. The cost per case should be sane, and cache reads should be above zero after the first call when the system calls the model more than once. Then `/paid-run full` with a label like `baseline: claude-opus-5-5 medium`. Append the row to `NOTES.md` and go to error analysis.
+
+If most cases error, fix the plumbing. Errors are infrastructure until they are shown to be something else.
+
+### Reading the failures
+
+Load the newest `results/*.jsonl` whose row in `results/RESULTS.md` is not `INVALID`. For each failure, read the input, the output, the expected value, which checks failed, the note, the error, and the trace. Read every failure if there are 20 or fewer. Otherwise read 20, spread across buckets, and paste the real output rather than a paraphrase.
+
+Group them into two to five categories by root cause. "Treats ingredients as a meal" is a cause. "The servings check failed" is a symptom. Counts, and one or two case ids, per category. Then say which kind it is: a bug in the plumbing, a policy the prompt never states, a thing the model cannot do, or a label problem. A label problem is reported. It is not quietly fixed.
+
+Pick one change for the biggest fixable group, and name the cases it should flip, and what must not move. Write the taxonomy and that choice into `NOTES.md`.
+
+### One change
+
+State the change and the hypothesis in one line. Commit first. The implementer's worktree is cut from the last commit, so uncommitted work is invisible to it.
+
+A one-line prompt change can be made directly. Anything larger goes to the implementer, with the change, the files, the constraint that `evals/` is frozen, and the eval command. At most two at once, and only on different files. Read the diff, then `git merge` the branch it names.
+
+`pytest`, then `/paid-run full` with a label that says what changed. Compare with the previous row by case id. Keep or revert, and write why:
+
+```text
+HH:MM | change | score (per bucket), $/case, p95, errors | keep/revert | why
+```
+
+Before a number goes on a slide, the skeptic gets the claim in the form "X raised the score from A to B because Y." If the gain is under about 10 points, or it rests on one trial, `/paid-run confirm` runs three trials first.
+
+### Freeze
+
+Stop features. Revert anything half-done. If the best row is not three trials yet and the budget allows, confirm it. Otherwise the number is labeled "single run" everywhere it appears. The skeptic runs on the final claim, and the sentence that survives is the one that gets repeated.
+
+`pytest`. Then `git diff` of `evals/` from the eval commit, to show the scorer and the cases are unchanged, or that every change is explained in `NOTES.md`. The README has to be enough for someone else to rerun it: what it does, setup, eval, the results table, and the known holes. Write down one happy-path command and one interesting failure. `NOTES.md` gets a "what I would do next" list, ranked by value per hour, with a cost on each row. Commit `Freeze`, then `/present`.
+
+### The deck
+
+About eleven slides. One claim per slide, and the title is the claim, short enough to sit on one line. Every figure traces to a row in `results/RESULTS.md` or a line in `NOTES.md`. Nothing is invented.
+
+1. The result in one number, with the caveat.
+2. The problem and the one metric, plus assumptions and non-goals.
+3. What was built, as text beside a figure.
+4. How it was evaluated: the buckets, and the harness self-tests.
+5. The results table: floor, baseline, then each change, with the score, the buckets, dollars per case, and p95.
+6. The error analysis, baseline against after.
+7. Tradeoffs: chose, over, because, revisit if.
+8. How the work was split, including what was caught before any money was spent.
+9. What would run for real, as a diagram plus three or four numbered tradeoffs.
+10. Next work, ranked by value per hour, with a cost.
+11. Three open decisions, each with a way to decide it.
+
+Copy `slides/build.py` to `slides/deck.py`. Keep the CSS, the helpers, and the script. Set the output to `slides/deck.html` and run `python3 slides/deck.py`. On a 1280×720 slide the body is at least 24px and nothing is under 16px. Type is not shrunk to fit. Cut words, or split the slide. Diagrams use `node`, `group`, `edge`, and `lab`. Blue is the thing being discussed. Grey is external. Green is a success or an end state. Yellow is in progress. Red is a failure or a fallback. A solid arrow is a call. A dashed arrow is async or optional. A red arrow is a failure path. Verbs go on the arrows, and labels do not touch them.
+
+Speaker notes on every slide say what to say, and which caveat to raise. Serve the folder and paste `slides/check.js` into the browser console. Fix what it reports, then look at every slide.
+
+```bash
+python3 slides/deck.py
+python3 -m http.server -d slides 8765
+```
+
+The layouts the deck is built from:
 
 <iframe class="deck" src="/decks/slide-template.html" title="Deep-dive slide template"></iframe>
 
-Readout
+## Spending money
 
-<iframe class="deck" src="/decks/template.html" title="Readout deck"></iframe>
+`/paid-run` takes `smoke`, `full "label"`, or `confirm "label"`. State the cost before the command: dollars per case from the last `results/smoke.jsonl`, times cases, times trials. If there is no smoke result yet, the mode is `smoke`. If the estimate is over about $5, or over 20% of the budget that is left, stop and ask.
 
-Cart agent
+The key is prefixed on the command and never echoed.
+
+```bash
+ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
+  .venv/bin/python smoke.py
+
+ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
+  .venv/bin/python evals/run_eval.py --system src.system:run --workers 4 --label "<what changed>"
+
+ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
+  .venv/bin/python evals/run_eval.py --system src.system:run --trials 3 --workers 4 --label "<claim>"
+
+ANTHROPIC_API_KEY="$(security find-generic-password -s anthropic-api-key -w)" \
+  .venv/bin/python evals/run_eval.py --system src.system:run --ids c01 c02 --no-record
+```
+
+One run, in the foreground. A second copy is not started while the first is still going. `INVALID` means more than 10% of rows failed with an infrastructure error: connection, timeout, overloaded, rate limit, internal server. That score is not reported. Fix the cause and re-run. A refusal, a turn limit, or a missing terminal tool is a real failure, and it counts. Compare the logged dollars with the estimate. Append the `NOTES.md` line, and commit `RESULTS.md` and `NOTES.md`.
+
+`--no-record` writes neither a jsonl nor a table row. That is the flag for a debug run and for a skeptic who is re-measuring. With about 40 cases, under about five points is noise. A number that will be repeated needs `--trials 3` and the printed ±, or it is labeled a single run. The score is always shown per bucket.
+
+Defaults, if the environment does not override them: `TRIAL_MODEL=claude-opus-5-5` and `TRIAL_EFFORT=medium`. Swapping either one is a rerun, not a patch.
+
+## The model
+
+`src/llm.py` is the only file that imports the SDK. Every call logs tokens, cache reads, dollars, and latency. An unknown model costs nothing until its prices are written in `PRICES`, which is the reminder to write them down before quoting a dollar figure. The prices in the file are list prices. Check the console after the smoke run before a dollar amount goes on a slide. The cache-write price is an assumption, 1.25× input for a five-minute cache.
+
+On Opus 5.5 there is no `thinking` parameter. Sending `disabled` returns 400, because thinking is always on. There is no forced `tool_choice`. That is also a 400. Effort goes in `output_config`. There is no `temperature`.
+
+A static system prompt plus `cache_control` set to `ephemeral` is what turns caching on. Per-request values stay in the user message. The assistant `content` is appended unchanged. All tool results go back in one user message. `refusal`, `max_tokens`, and `pause_turn` are handled, not ignored.
+
+The contract the runner calls is `run(inp, ctx)`. It returns `output`, `usage` with `llm_calls` and `cost_usd`, and optionally `note` and `trace`. The artifact that gets scored is the output of that contract, not a sentence read generously. No file under `src/` reads `evals/`. The system never sees `expected` or `bucket`.
+
+## The two roles
+
+The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. It returns the diff, the eval row, and the branch name. Review the diff, then merge. The file is `.claude/agents/implementer.md`.
+
+The skeptic is an Opus session with read, search, and shell. It changes no files. It assumes the headline is wrong, and it looks for leakage, for a prompt that only works on the eval set, for a cherry-picked run, for a gain inside the noise, for a score that rose because the system took the easy outcome more often, for an edit to the harness, and for a quality win that hid a worse bill. Its verdict is HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survives. It may re-run once, with `--no-record`, and only if variance is the open question. The file is `.claude/agents/skeptic.md`.
+
+## One run of it
+
+The cart agent is the project this loop was run on. A customer describes a meal. The agent returns one store's cart, or it asks one question. The metric is valid-cart rate. The code is [hailyngx/cart-agent](https://github.com/hailyngx/cart-agent). The deck is this run.
 
 <iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
 
-[hailyngx/cart-agent](https://github.com/hailyngx/cart-agent)
+The harness, before any model number, scored a label-reading cheater at 100, an always-clarify policy at 40, a system that invented an id at 0, and a keyword floor at 45. Always-clarify landing on 40 is the share of cases where a question is the right outcome.
 
-```text
-cart-agent
-├── CLAUDE.md
-├── README.md
-├── NOTES.md
-├── DESIGN.md
-├── PROMPT.md
-├── .claude/agents/implementer.md
-├── .claude/agents/skeptic.md
-├── .claude/agents/presenter.md
-├── trial/agent.py
-├── trial/tools.py
-├── trial/llm.py
-├── evals/validator.py
-├── evals/cases.jsonl
-├── evals/oracle.py
-├── evals/run_eval.py
-├── evals/baselines.py
-├── evals/check_labels.py
-├── data/
-├── tests/
-├── results/RESULTS.md
-├── slides/slide-template/
-├── slides/template.html
-├── slides/deck.html
-├── smoke_test.py
-├── pytest.ini
-└── requirements.txt
-```
+One run of 40, not yet three trials. The baseline was 85% (typical 100, tight 70, impossible 62, ambiguous 100), at $0.057 a task, 4.1 calls, p95 16s. One sentence, that a meal is ready-to-eat mains and ingredients are allowed only when the customer asked to cook, scored 97.5% (100 / 90 / 100 / 100), at $0.049, 3.7 calls, p95 12s. It fixed five cases and broke none. A sign test on that is about p=0.06. The skeptic's verdict was HOLDS WITH CAVEATS. It becomes a claim after three trials, not before.
+
+The six baseline misses were one cause. Dinner was filled with ingredients or snacks, and requests that could not be met were quietly rewritten into a different meal. The cases that sentence might get wrong are still open: breakfast, a request for ingredients, and groceries for a week. A party request is open too, because "party" was never defined as mains, and the label does not get edited to make the sentence pass.
+
+Three bugs the kit now refuses, because none of them show up in a happy path: a missing terminal tool was scored as a successful refusal, items added in the same turn as the terminal tool were dropped, and calls that outlived the runner kept spending money that was not in the row.
