@@ -26,7 +26,7 @@ This post is the kit. It covers what the other machine needs, the order of the w
 
 ## The other machine
 
-The kit assumes a Mac. Four things have to be there before `setup.sh` is worth running.
+The kit assumes a Mac. Three things have to be there before `setup.sh` is worth running. Claude Code is set up after the clone, because the session has to start inside the kit.
 
 **uv, and a Python the SDK will accept.** System Python on this machine is 3.9. The SDK needs 3.10 or later. `setup.sh` asks uv for 3.13 and then only `.venv/bin/python` is used. Plain `python` and plain `pytest` are how a paid script gets imported by accident.
 
@@ -34,9 +34,7 @@ The kit assumes a Mac. Four things have to be there before `setup.sh` is worth r
 brew install uv
 ```
 
-**Claude Code, opened in the kit directory.** The skills and the two agents load from `.claude/` in that directory. A session opened somewhere else does not have them.
-
-**A key that is never printed.** Either `ANTHROPIC_API_KEY` is already in the environment, or the Keychain has an item named `anthropic-api-key`. Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, or the chat.
+**A key that is never printed.** Either `ANTHROPIC_API_KEY` is already in the environment for one command, or the Keychain has an item named `anthropic-api-key`. Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, the chat, or the shell profile. An exported key makes Claude Code offer to skip its own login and bill that key for the session.
 
 ```bash
 security add-generic-password -s anthropic-api-key -a "$USER" -w
@@ -58,15 +56,42 @@ bash setup.sh
 
 `setup.sh` spends no money. It creates the venv, installs `anthropic` and `pytest`, runs the kit tests on a fake client, proves the harness, makes the first git commit if the folder is not already a repo, and checks that a key exists and that `api.anthropic.com` answers. It does not print the key.
 
-Write the problem into `PROMPT.md`. That file is not in the clone. Then, in Claude Code, in `~/trial`:
+Write the problem into `PROMPT.md`. That file is not in the clone.
+
+### Claude Code
+
+Claude Code is the session that drives the day. The key on a paid command is what the system under test spends. They are not the same login. Install Claude Code before the first session, then open a new terminal so `claude` is on the path. The installer prints nothing while it downloads.
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+claude --version
+claude doctor
+```
+
+`claude --version` prints a version and `(Claude Code)`. `claude doctor` checks the install and the settings files without starting a session. The account has to be Pro, Max, Ultra, Team, Enterprise, or a Console account. The free plan does not include Claude Code. Use the account for this work, or a personal one. Not an employer account. Start with a fresh usage window.
+
+Start the session from the kit directory, after `setup.sh`, and from a shell that does not have `ANTHROPIC_API_KEY` exported:
+
+```bash
+cd ~/trial
+claude
+```
+
+The first run opens a browser to log in. A session started anywhere else does not see this project's `.claude/skills` or `.claude/agents`. From `~/trial` it reads `CLAUDE.md` on its own. The skills are `/trial-kickoff`, `/build-eval`, `/baseline`, `/error-analysis`, `/iterate`, `/freeze`, `/present`, and `/paid-run`. `/paid-run` does not run unless you type it. The agents are the implementer, on Sonnet, and the skeptic, on Opus.
+
+The default asks before each command. To be asked less, put the allowlist on this project only, then pick Accept edits in the mode picker. If `~/trial/.claude/settings.json` does not exist yet, the example is the whole file:
+
+```bash
+cp allowlist.example.json .claude/settings.json
+```
+
+If that file already exists, add the example's `allow` and `deny` entries to its `permissions`. The allow list is python, uv, the git commands the day uses, and `ls`, `head`, `tail`, `wc`. `git push` and `rm -rf` are denied, and so is reading `.env`. Allowing `python3 *` lets any code run. That is acceptable in `~/trial`. It is not acceptable in the home directory, so this file does not go in `~/.claude/settings.json`.
+
+Then, in that session:
 
 ```text
 /trial-kickoff
 ```
-
-The account is the one for this work, or a personal one. Not an employer account. Start with a fresh usage window.
-
-Fewer approval prompts is optional, and it is applied by hand. Merge `allowlist.example.json` into `~/trial/.claude/settings.json` and pick Accept edits. Allowing `python3 *` lets any code run. That is acceptable in `~/trial`. It is not acceptable in the home directory.
 
 ## The order
 
