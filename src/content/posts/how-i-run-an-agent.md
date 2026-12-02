@@ -80,6 +80,7 @@ Read `PROMPT.md` twice, and anything it points at. List every input, with its fi
 - The problem: who has it, and what good looks like. Three or four sentences.
 - One metric, computable by code. The exact definition, which cases it applies to, and what a pass is. Cost, p95, and a quality judge can sit beside it. They are not the target.
 - Assumptions, each one testable. Non-goals, named.
+- Risks and guardrails, in three or four lines. Which text the model reads that a third party could have written. Which actions it can take, and which of those a person has to confirm. What private data it can see. The worst plausible failure, and the check that catches it. Untrusted input, actions, and private data together are the dangerous combination, so the page says how the design keeps them apart.
 - Three questions whose answers change the design. Which error costs more. What counts as success on an ambiguous or impossible input. Whether the provided data represents the held-out set, and what the spend budget is.
 - A plan through the freeze, with an exit criterion on every block.
 
@@ -110,7 +111,9 @@ Commit `Eval set + scorer`. After this commit, cases and the scorer are not edit
 
 ### The baseline
 
-The simplest shape that could work. One model call into a structured output, or, when tools are required, `examples/agent_example.py` copied into `src/system.py` with this problem's tools. Exactly two terminal tools, one for done and one for ask. `src/agent_loop.py` already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.
+The simplest shape that could work. One model call into a structured output, or, when tools are required, `examples/agent_example.py` copied into `src/system.py` with this problem's tools. Exactly two terminal tools, one for done and one for ask. `src/agent_loop.py` already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. A tool result sent back to the model is capped at 6000 characters. The trace marks a cut as `truncated`. If that shows up, the tool should return less. Do not raise the cap. A bad argument comes back as an error the model can read and fix. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.
+
+Tools stay few. Wrap the API this problem actually needs, rather than exposing every endpoint. Each description says when to use the tool, gives one or two example calls, and says what comes back, including the empty case. An example fixes a wrong parameter better than another sentence of prose. Results are short: ids and the fields the model needs, not the whole record.
 
 The system prompt is static, so it caches. Per-request values go in the user message. The prompt states policy. It does not mention eval cases, and it does not recite the scorer. Model and effort come from `TRIAL_MODEL` and `TRIAL_EFFORT`.
 
@@ -138,6 +141,12 @@ A one-line prompt change can be made directly. Anything larger goes to the imple
 HH:MM | change | score (per bucket), $/case, p95, errors | keep/revert | why
 ```
 
+`NOTES.md` starts with a regression line. When a change is kept, the ids it fixed go on that line. Before any later change is kept, those ids still have to pass. `--ids` with `--no-record` is the quick check. Breaking one means revert, unless the trade is written down. A case that only passes some of the trials does not go on the list until it passes all of them.
+
+```text
+REGRESSION: <ids fixed by kept changes>
+```
+
 Before a number goes on a slide, the skeptic gets the claim in the form "X raised the score from A to B because Y." If the gain is under about 10 points, or it rests on one trial, `/paid-run confirm` runs three trials first.
 
 ### Freeze
@@ -158,9 +167,19 @@ About eleven slides. One claim per slide, and the title is the claim, short enou
 6. The error analysis, baseline against after.
 7. Tradeoffs: chose, over, because, revisit if.
 8. How the work was split, including what was caught before any money was spent.
-9. What would run for real, as a diagram plus three or four numbered tradeoffs.
-10. Next work, ranked by value per hour, with a cost.
+9. What would run for real, as a diagram plus three or four numbered tradeoffs. This is where the guardrails from `DESIGN.md` go: what is untrusted, and what a person has to confirm.
+10. Next work, ranked by value per hour, with a cost. Two or three of these come from the list below, each with the trigger that would justify building it.
 11. Three open decisions, each with a way to decide it.
+
+These are not built today, on purpose. Each one is said as "not built, because of what the day showed; I would add it when the trigger is true, and I would measure it by the metric." None of them is claimed to be needed without a trigger.
+
+- Memory across sessions, once people repeat themselves and personalization is a stated goal. The check is that repeat requests drop, and that nothing leaks across users.
+- Context compaction, once long loops get more expensive or worse as they grow. Quality and dollars per task should stay flat as the turn count grows.
+- Tool search, once there are more than about 15 to 20 tools, or the tool definitions dominate the input tokens. Input tokens per call should drop without worse tool choice.
+- Decision traces, once a choice needs review or an audit. A reviewer should be able to answer why it did something from the log alone.
+- Online eval, once real users exist and the live requests drift from the case set. The live score should track the offline score, and new failure types should land back in the cases.
+
+The trace already written to `results/*.jsonl` is the start of the last two.
 
 Copy `slides/build.py` to `slides/deck.py`. Keep the CSS, the helpers, and the script. Set the output to `slides/deck.html` and run `python3 slides/deck.py`. On a 1280×720 slide the body is at least 24px and nothing is under 16px. Type is not shrunk to fit. Cut words, or split the slide. Diagrams use `node`, `group`, `edge`, and `lab`. Blue is the thing being discussed. Grey is external. Green is a success or an end state. Yellow is in progress. Red is a failure or a fallback. A solid arrow is a call. A dashed arrow is async or optional. A red arrow is a failure path. Verbs go on the arrows, and labels do not touch them.
 
@@ -199,6 +218,8 @@ One run, in the foreground. A second copy is not started while the first is stil
 
 `--no-record` writes neither a jsonl nor a table row. That is the flag for a debug run and for a skeptic who is re-measuring. With about 40 cases, under about five points is noise. A number that will be repeated needs `--trials 3` and the printed ±, or it is labeled a single run. The score is always shown per bucket.
 
+On a three-trial run the mean is not the reliability number. The runner also prints the share of cases that pass all three trials, the share that pass at least one, and the flaky ids. A case that passes two times out of three is a coin flip, and the mean hides it. The `RESULTS.md` cell carries the ± and the all-three rate, so a table started earlier in the day stays aligned.
+
 Defaults, if the environment does not override them: `TRIAL_MODEL=claude-opus-5-5` and `TRIAL_EFFORT=medium`. Swapping either one is a rerun, not a patch.
 
 ## The model
@@ -213,7 +234,7 @@ The contract the runner calls is `run(inp, ctx)`. It returns `output`, `usage` w
 
 ## The two roles
 
-The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. It returns the diff, the eval row, and the branch name. Review the diff, then merge. The file is `.claude/agents/implementer.md`.
+The implementer is a Sonnet session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. It returns the diff, the eval row, and the branch name. Review the diff, then merge. The file is `.claude/agents/implementer.md`.
 
 The skeptic is an Opus session with read, search, and shell. It changes no files. It assumes the headline is wrong, and it looks for leakage, for a prompt that only works on the eval set, for a cherry-picked run, for a gain inside the noise, for a score that rose because the system took the easy outcome more often, for an edit to the harness, and for a quality win that hid a worse bill. Its verdict is HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survives. It may re-run once, with `--no-record`, and only if variance is the open question. The file is `.claude/agents/skeptic.md`.
 
