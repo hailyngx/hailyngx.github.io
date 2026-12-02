@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A cart agent with one metric, a harness I do not edit to win, and two Claude roles: one makes a single change, the other tries to break the number."><meta name="color-scheme" content="light dark"><title>How I run an agent · haily.yevklnekqt.blog</title><script>
+<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A cart agent with one metric, a harness I do not edit to win, two Claude roles, and the deck those numbers go on."><meta name="color-scheme" content="light dark"><title>How I run an agent · haily.yevklnekqt.blog</title><script>
       (function () {
         try {
           var stored = localStorage.getItem("theme");
@@ -15,7 +15,7 @@
       })();
     </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.DAgpgfur.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
 🌙
-</button> </div> </header>  <article> <header class="article-header"> <h1>How I run an agent</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A customer says what they want to eat. The agent returns one store’s cart, or one question. The hard part is knowing the number is real. This is the operating note for that project: the framework, the files, and the two Claude roles. Read it before changing the agent.</p>
+</button> </div> </header>  <article> <header class="article-header"> <h1>How I run an agent</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A customer says what they want to eat. The agent returns one store’s cart, or one question. The hard part is knowing the number is real. This is the operating note for that project: the framework, the files, the two Claude roles, and the deck. Read it before changing the agent.</p>
 <h2 id="what-success-is">What success is</h2>
 <p><strong>Valid-cart rate</strong>, from <code>evals/validator.py</code>. A case passes only when every applicable check passes. A check that does not apply is <code>None</code>, so it cannot pass for free.</p>
 <p>The agent is given <code>{id, text, address, now}</code> and nothing else. It must not read <code>constraints</code>, <code>expected</code>, <code>bucket</code>, or <code>cases.jsonl</code>.</p>
@@ -239,7 +239,33 @@
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Evidence:**</span><span style="color:#E1E4E8"> bullet points, each citing a file:line or a case id</span></span>
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What survives:**</span><span style="color:#E1E4E8"> the honest one-sentence version of the claim</span></span>
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What would settle it:**</span><span style="color:#E1E4E8"> the cheapest extra run or check</span></span></code></pre>
-<p>The last skeptic pass on the meal sentence was HOLDS WITH CAVEATS: the mechanism showed up in the flipped cases, the question text is still ungraded, and one run is not a claim.</p> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
+<p>The last skeptic pass on the meal sentence was HOLDS WITH CAVEATS: the mechanism showed up in the flipped cases, the question text is still ungraded, and one run is not a claim.</p>
+<h2 id="deck">Deck</h2>
+<p>One self-contained HTML file, <code>slides/deck.html</code>. No images, no build. Each slide is a <code>1280×720</code> <code>&#x3C;section class="slide"></code>. The file scales itself to the window. The filled copy is <a href="/decks/cart-agent.html">the cart-agent deck</a>.</p>
+<p>Keys: <code>→</code>, space, or a click on the right half advances. <code>←</code>, or a click on the left half, goes back. <code>N</code> toggles speaker notes. <code>P</code> prints one slide per page. The URL hash is the slide number.</p>
+<p>A slide has exactly five children, in this order. The vertical centering depends on it: the body is <code>:nth-last-child(3)</code>, the footer is next, the notes are last and hidden until <code>N</code>.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#E1E4E8">&#x3C;</span><span style="color:#85E89D">section</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"slide"</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"kicker"</span><span style="color:#E1E4E8">>Short label&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">>The claim, in one line&#x3C;/</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span><span style="color:#6A737D">&#x3C;!-- body: .cols, .cols3, .card, table, .big, or svg.arch --></span><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"foot"</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>section name&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>3&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"notes"</span><span style="color:#E1E4E8">>What to say out loud. Not shown on the slide.&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">section</span><span style="color:#E1E4E8">></span></span></code></pre>
+<p>The first slide uses <code>h1</code> instead of <code>h2</code>. Classes already in the file: <code>.cols</code>, <code>.cols3</code>, <code>.card</code>, <code>.big</code> for the headline number, <code>table</code> with <code>.num</code> for right-aligned figures, <code>tr.hl</code> for the row to stand on, <code>.good</code> / <code>.bad</code> / <code>.warn</code>, and <code>svg.arch</code> for the two diagrams. Do not add a stylesheet block. Do not invent a new slide size.</p>
+<p>Eleven slides, in this order. Speaker notes carry the caveat. The slide does not.</p>
+<ol>
+<li>One sentence for the task, the valid-cart number, and the caveat in the same breath. Cost, calls, and what is not claimed yet sit beside the number.</li>
+<li>The one metric, the cart checks and the question checks, the assumptions, and the non-goals.</li>
+<li>The loop: request, agent, tools, and the two terminal tools. Three cards: grounding, cost logging, choices that are env vars.</li>
+<li>The four buckets with counts, and the four harness self-tests. Say why each fake agent score proves something.</li>
+<li>The results table: floor, baseline, the one change. One card for what holds. One card for what is not a claim yet.</li>
+<li>Error analysis. A few rows of request, before, after. One root cause, not a list of patches.</li>
+<li>Tradeoffs: chose, over, because, revisit if. Name one gap the metric does not catch.</li>
+<li>How the work was split. What the review found before any paid call, and the process rules.</li>
+<li>The production shape: online path, the model and the tools under it, the offline loop back into the eval. Number the tradeoffs.</li>
+<li>Next work, ranked by value per hour, with a cost on each row.</li>
+<li>Three open decisions. Each one is a real fork with a way to decide it.</li>
+</ol> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
 © 2026 Haily Nguyen
 <span class="footer-links"> <a href="https://github.com/hailyngx" target="_blank" rel="noreferrer">GitHub</a> <a href="https://www.linkedin.com/in/haily-nguyen/" target="_blank" rel="noreferrer">LinkedIn</a> </span> </p> </footer> </div> <div class="portrait-view" data-portrait-view hidden> <img src="/images/haily.png" alt="Haily Nguyen"> </div> <script>
       (function () {
