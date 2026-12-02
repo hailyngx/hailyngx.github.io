@@ -1,12 +1,12 @@
 ---
 title: "How I run an agent"
-description: "A cart agent with one metric, a harness I do not edit to win, and two Claude roles: one makes a single change, the other tries to break the number."
+description: "A cart agent with one metric, a harness I do not edit to win, two Claude roles, and the deck those numbers go on."
 pubDate: 2026-12-01
 tags:
   - notes
 ---
 
-A customer says what they want to eat. The agent returns one store's cart, or one question. The hard part is knowing the number is real. This is the operating note for that project: the framework, the files, and the two Claude roles. Read it before changing the agent.
+A customer says what they want to eat. The agent returns one store's cart, or one question. The hard part is knowing the number is real. This is the operating note for that project: the framework, the files, the two Claude roles, and the deck. Read it before changing the agent.
 
 ## What success is
 
@@ -221,3 +221,37 @@ cherry-picked runs, and variance. Change no files; report what survives.
 ```
 
 The last skeptic pass on the meal sentence was HOLDS WITH CAVEATS: the mechanism showed up in the flipped cases, the question text is still ungraded, and one run is not a claim.
+
+## Deck
+
+One self-contained HTML file, `slides/deck.html`. No images, no build. Each slide is a `1280×720` `<section class="slide">`. The file scales itself to the window. The filled copy is [the cart-agent deck](/decks/cart-agent.html).
+
+Keys: `→`, space, or a click on the right half advances. `←`, or a click on the left half, goes back. `N` toggles speaker notes. `P` prints one slide per page. The URL hash is the slide number.
+
+A slide has exactly five children, in this order. The vertical centering depends on it: the body is `:nth-last-child(3)`, the footer is next, the notes are last and hidden until `N`.
+
+```html
+<section class="slide">
+  <div class="kicker">Short label</div>
+  <h2>The claim, in one line</h2>
+  <div><!-- body: .cols, .cols3, .card, table, .big, or svg.arch --></div>
+  <div class="foot"><span>section name</span><span>3</span></div>
+  <div class="notes">What to say out loud. Not shown on the slide.</div>
+</section>
+```
+
+The first slide uses `h1` instead of `h2`. Classes already in the file: `.cols`, `.cols3`, `.card`, `.big` for the headline number, `table` with `.num` for right-aligned figures, `tr.hl` for the row to stand on, `.good` / `.bad` / `.warn`, and `svg.arch` for the two diagrams. Do not add a stylesheet block. Do not invent a new slide size.
+
+Eleven slides, in this order. Speaker notes carry the caveat. The slide does not.
+
+1. One sentence for the task, the valid-cart number, and the caveat in the same breath. Cost, calls, and what is not claimed yet sit beside the number.
+2. The one metric, the cart checks and the question checks, the assumptions, and the non-goals.
+3. The loop: request, agent, tools, and the two terminal tools. Three cards: grounding, cost logging, choices that are env vars.
+4. The four buckets with counts, and the four harness self-tests. Say why each fake agent score proves something.
+5. The results table: floor, baseline, the one change. One card for what holds. One card for what is not a claim yet.
+6. Error analysis. A few rows of request, before, after. One root cause, not a list of patches.
+7. Tradeoffs: chose, over, because, revisit if. Name one gap the metric does not catch.
+8. How the work was split. What the review found before any paid call, and the process rules.
+9. The production shape: online path, the model and the tools under it, the offline loop back into the eval. Number the tradeoffs.
+10. Next work, ranked by value per hour, with a cost on each row.
+11. Three open decisions. Each one is a real fork with a way to decide it.
