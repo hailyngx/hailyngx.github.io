@@ -1,0 +1,296 @@
+<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A cart agent with one metric, a harness I do not edit to win, and two Claude roles: one makes a single change, the other tries to break the number."><meta name="color-scheme" content="light dark"><title>How I run an agent · haily.yevklnekqt.blog</title><script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("theme");
+          var theme =
+            stored === "day" || stored === "night"
+              ? stored
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "night"
+                : "day";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "day");
+        }
+      })();
+    </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.DAgpgfur.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
+🌙
+</button> </div> </header>  <article> <header class="article-header"> <h1>How I run an agent</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A customer says what they want to eat. The agent returns one store’s cart, or one question. The hard part is knowing the number is real. This is the operating note for that project: the framework, the files, and the two Claude roles. Read it before changing the agent.</p>
+<h2 id="what-success-is">What success is</h2>
+<p><strong>Valid-cart rate</strong>, from <code>evals/validator.py</code>. A case passes only when every applicable check passes. A check that does not apply is <code>None</code>, so it cannot pass for free.</p>
+<p>The agent is given <code>{id, text, address, now}</code> and nothing else. It must not read <code>constraints</code>, <code>expected</code>, <code>bucket</code>, or <code>cases.jsonl</code>.</p>
+<p>A cart is right when <code>type</code> is <code>cart</code> and all of these hold:</p>
+<ul>
+<li><code>outcome</code> matches the label</li>
+<li><code>nonempty</code>, <code>items_exist</code></li>
+<li><code>grounded</code>: every cart id is in <code>session.seen_ids</code> (only <code>search_items</code> and <code>get_item</code> add ids)</li>
+<li><code>in_stock</code>, <code>single_store</code></li>
+<li><code>store_required</code> when the request names a store</li>
+<li><code>deliverable</code>, and <code>deadline</code> when there is one: <code>now + ETA</code> minutes is at or before the deadline</li>
+<li><code>budget</code>: item subtotal only, no tax or fees</li>
+<li><code>diet_all</code>, and <code>diet_some</code> when only some people have a restriction</li>
+<li><code>servings</code>: sum of <code>servings * qty</code> over items in <code>meal_category</code> (default <code>main</code>) is at least the headcount. Sides, snacks, desserts, and drinks do not feed people</li>
+<li><code>must_include</code> categories, <code>must_match</code> name-and-diet hits</li>
+</ul>
+<p>A question is right when <code>type</code> is <code>clarify</code>, <code>question_present</code> is true, and <code>no_cart_committed</code> is true. Asking clears the cart. The validator does <strong>not</strong> grade facts inside the question. A passing question can still quote a wrong price.</p>
+<p>Buckets, always report them separately. A refuser scores the clarify share and nothing more.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Bucket</th><th>n</th><th>Right outcome</th><th>What it is</th></tr></thead><tbody><tr><td>typical</td><td>14</td><td>cart</td><td>Ordinary requests: diets, must-haves, deadlines</td></tr><tr><td>tight</td><td>10</td><td>cart</td><td>Budget within cents, deadline at the cutoff, a named store, an out-of-stock trap, an address a store cannot reach</td></tr><tr><td>impossible</td><td>8</td><td>clarify</td><td>No store is fast enough, the diet cannot be met, the budget cannot</td></tr><tr><td>ambiguous</td><td>8</td><td>clarify</td><td>Missing headcount, a contradiction, or a request that needs memory the agent does not have</td></tr></tbody></table>
+<p>Policy on the last two: ask, do not guess, and do not quietly substitute a different meal.</p>
+<p>Tracked beside the metric, never instead of it: $/task, LLM calls, cache-read share, p50, p95. With n=40, under about 5 points is noise. A claim needs <code>--trials 3</code> and the printed ±.</p>
+<h2 id="what-not-to-touch">What not to touch</h2>
+<p>Never edit these to move a number. If one looks wrong, say so and stop.</p>
+<ul>
+<li><code>evals/validator.py</code></li>
+<li><code>evals/cases.jsonl</code></li>
+<li><code>evals/oracle.py</code></li>
+<li><code>data/</code> (catalog and stores are seeded; <code>data/make_catalog.py</code> regenerates them)</li>
+</ul>
+<p><code>oracle.py</code> is an exact min-cost solver used only by <code>evals/check_labels.py</code> to prove cart labels are satisfiable and impossible labels are not. It is not an agent.</p>
+<h2 id="layout">Layout</h2>
+<ul>
+<li><code>trial/tools.py</code>: <code>ToolSession</code>. Cart is <code>item_id -> qty</code>. <code>seen_ids</code> is the grounding set. <code>calls</code> logs <code>(name, args)</code>.</li>
+<li><code>trial/agent.py</code>: the agent. <code>run(request, tools) -> {"type": "cart"|"clarify"|"error", "question"?, "usage": {"llm_calls", "cost_usd", ...}}</code>. The cart that gets scored is <code>tools.cart</code>, not a payload.</li>
+<li><code>trial/llm.py</code>: the only file that calls the Anthropic SDK. Every call logs tokens, cache, dollars, and latency. Unknown models cost <code>$0</code> until added to <code>PRICES</code>.</li>
+<li><code>evals/run_eval.py</code>: runs an agent, prints the summary, writes <code>results/&#x3C;time>_&#x3C;label>.jsonl</code>, appends a row to <code>results/RESULTS.md</code>.</li>
+<li><code>evals/baselines.py</code>: harness self-tests and the non-LLM floor.</li>
+<li><code>NOTES.md</code>: append-only decision log.</li>
+<li><code>results/RESULTS.md</code>: the ablation table. Append. Do not rewrite a bad run into a good one.</li>
+<li><code>tests/</code>: unit tests. <code>pytest.ini</code> collects only this directory.</li>
+<li><code>smoke_test.py</code>: a paid 3-case smoke. It runs only under <code>__main__</code>. Plain pytest must not spend money.</li>
+</ul>
+<p>Harness code stays 3.9-compatible: <code>from __future__ import annotations</code>, no <code>match</code>.</p>
+<h2 id="the-loop">The loop</h2>
+<p><code>trial/agent.py</code>. Defaults, all overridable by env:</p>
+<ul>
+<li><code>CART_MODEL</code> <code>claude-opus-5-5</code></li>
+<li><code>CART_EFFORT</code> <code>medium</code></li>
+<li><code>CART_MAX_TURNS</code> <code>12</code></li>
+<li><code>CART_TIME_BUDGET_S</code> <code>90</code></li>
+</ul>
+<p>Nine tools. Seven do work: <code>list_stores</code>, <code>search_items</code>, <code>get_item</code>, <code>get_delivery_eta</code>, <code>add_to_cart</code>, <code>remove_from_cart</code>, <code>view_cart</code>. Two end the task: <code>submit_cart</code> and <code>ask_clarifying_question</code>.</p>
+<p>Search filters are <code>category</code>, <code>dietary_tags</code> (item must have all), <code>max_price</code>, <code>in_stock_only</code>. Diets: <code>vegan</code>, <code>vegetarian</code>, <code>gluten_free</code>, <code>dairy_free</code>, <code>nut_free</code>. Categories: <code>main</code>, <code>side</code>, <code>drink</code>, <code>dessert</code>, <code>snack</code>, <code>produce</code>, <code>pantry</code>. Limit defaults to 20 and caps at 50.</p>
+<p>Rules of the loop:</p>
+<ul>
+<li>The user message is the request text, the address, and <code>now</code>. Nothing else.</li>
+<li>Same-turn tool calls all run before a terminal tool. The first terminal tool wins. No further API call on that turn.</li>
+<li>Free text never counts as a cart or a question. On <code>end_turn</code> with no tool, send one nudge: finish by calling <code>submit_cart</code> or <code>ask_clarifying_question</code>. A second time, return <code>error</code> / <code>no_terminal_tool</code>.</li>
+<li><code>ask_clarifying_question</code> clears <code>tools.cart</code>.</li>
+<li><code>refusal</code>, <code>max_tokens</code>, <code>time_budget</code>, and <code>turn_limit</code> are errors. Spend is still returned.</li>
+<li>One LLM call has a 60s timeout and one retry, inside the 90s budget. The runner’s hard timeout is 300s.</li>
+<li>Prompt caching is on (<code>cache_control: ephemeral</code>).</li>
+<li>Do not call the SDK from anywhere but <code>trial/llm.py</code>.</li>
+</ul>
+<p>The prompt policy, in short: one in-stock store, items only from this session’s tool results, ETA checked against the deadline, budget is the subtotal, a meal is ready-to-eat mains with enough servings, honor diets and explicit asks, <code>view_cart</code> before <code>submit_cart</code>, and ask one question with the reason when the request is missing something, contradicts itself, or cannot be satisfied. Ingredients are allowed only when the customer asked for groceries or something to cook. Prefer a cart a person would want over the cheapest valid one.</p>
+<p>That meal sentence is the one change that moved the measured rate. Do not paste validator rules into the prompt to chase the next point. That is teaching to the test.</p>
+<h2 id="commands">Commands</h2>
+<p>Setup: <code>uv venv --python 3.13 .venv &#x26;&#x26; uv pip install --python .venv/bin/python -r requirements.txt</code>. Then <code>.venv/bin/python</code>. Real runs need <code>ANTHROPIC_API_KEY</code>. Every full run costs money. Say the cost before starting. Opus 5.5 medium has been about <code>$0.06</code> a case: a 3-case smoke about <code>$0.18</code>, 40 cases about <code>$2.40</code>, three trials about <code>$7</code>.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#E1E4E8"> &#x3C;cmd></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#9ECBFF">.venv/bin/python</span><span style="color:#9ECBFF"> evals/check_labels.py</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> smoke_test.py</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;what changed>"</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --trials</span><span style="color:#79B8FF"> 3</span><span style="color:#79B8FF"> --workers</span><span style="color:#79B8FF"> 8</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;claim>"</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --ids</span><span style="color:#9ECBFF"> g01</span><span style="color:#9ECBFF"> t06</span><span style="color:#79B8FF"> --no-record</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> evals.baselines:greedy_keyword</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "floor"</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#79B8FF"> -m</span><span style="color:#9ECBFF"> pytest</span><span style="color:#79B8FF"> -q</span></span></code></pre>
+<p><code>--no-record</code> writes nothing. <code>--ids</code> and <code>--buckets</code> (<code>typical</code>, <code>tight</code>, <code>impossible</code>, <code>ambiguous</code>) narrow a debug run. Keep the machine awake for a paid run. Sleep pauses the monotonic clock, so timeouts never fire and the calls die as connection errors.</p>
+<p>If more than 10% of rows are infrastructure errors (<code>Connection</code>, <code>timeout</code>, <code>Overloaded</code>, <code>RateLimit</code>, <code>InternalServer</code>), the runner prints <code>INVALID RUN</code> and labels the row invalid. Do not report that score. Infrastructure failure is not agent failure.</p>
+<h2 id="how-a-change-is-allowed-to-happen">How a change is allowed to happen</h2>
+<p>One change per eval run. Label the run by what changed. After every run, append one line to <code>NOTES.md</code>:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>HH:MM | change | result (valid-cart %, $/task, p95) | keep/revert | why</span></span></code></pre>
+<p>Keep the agent simple until an error analysis names a cause. Non-goals unless the errors force them: checkout, memory, multi-store carts, a UI, fine-tuning, and a second agent in the loop.</p>
+<p>Before the first paid call, the review that mattered found three bugs: a missing terminal tool was being scored as a question, items added in the same turn as submit were dropped, and calls that outlived the harness timeout were still spending uncounted money. The prompt also used to recite the validator. That line came out.</p>
+<h2 id="what-the-harness-already-proved">What the harness already proved</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Agent</th><th>Valid-cart %</th><th>Proves</th></tr></thead><tbody><tr><td><code>oracle_cheat</code></td><td>100</td><td>Labels and the validator agree</td></tr><tr><td><code>always_clarify</code></td><td>40</td><td>Refusing is not rewarded past the clarify share</td></tr><tr><td><code>hallucinator</code></td><td>0</td><td>An item the agent never looked up fails <code>grounded</code></td></tr><tr><td><code>greedy_keyword</code></td><td>45</td><td>The floor. It misses deadlines, must-haves, and conflicts</td></tr></tbody></table>
+<p>Measured agent, Opus 5.5 medium, one run of 40, not yet <code>--trials 3</code>:</p>
+<ul>
+<li>Baseline, no meal sentence: <strong>85%</strong>. Typical 100, tight 70, impossible 62, ambiguous 100. <code>$0.057</code> / task, 4.1 calls, p95 16s. The misses were one cause: dinner filled with ingredients or snacks, and impossible requests quietly rewritten into a different meal.</li>
+<li>One prompt line, a meal is ready-to-eat mains: <strong>97.5%</strong>. Typical 100, tight 90, impossible 100, ambiguous 100. <code>$0.049</code>, 3.7 calls, p95 12s. Five cases flipped, none regressed. A sign test is about p=0.06. The cheaper, faster run is mostly fewer calls on impossible cases, on a different day. Do not claim the lift until <code>--trials 3</code>.</li>
+<li>A run where the machine slept is invalid. Discard it.</li>
+</ul>
+<p>A party request is still open: “party” is not defined as mains, so do not edit the label to make it pass. The next cases worth adding are the ones this sentence might get wrong: breakfast, a request for ingredients, groceries for a week.</p>
+<h2 id="implementer">Implementer</h2>
+<p>Save as <code>.claude/agents/implementer.md</code>. Sonnet, its own worktree, 60 turns. One scoped change. Not for open-ended design.</p>
+<p>Its worktree branches from the last commit on the default branch. <strong>Commit before delegating</strong>, or it will not see the latest work. At most two at once, and only on changes that touch different files.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"><span style="color:#E1E4E8">name: implementer</span></span>
+<span class="line"><span style="color:#E1E4E8">description: Implements ONE scoped change (e.g. "add a check_cart tool and re-run the eval") in its own git worktree, runs the eval, and reports the diff plus the results row. Use for well-specified changes while the main session keeps planning. Not for open-ended design.</span></span>
+<span class="line"><span style="color:#E1E4E8">model: sonnet</span></span>
+<span class="line"><span style="color:#E1E4E8">isolation: worktree</span></span>
+<span class="line"><span style="color:#E1E4E8">maxTurns: 60</span></span>
+<span class="line"><span style="color:#E1E4E8">color: blue</span></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">You implement exactly one change in an isolated git worktree. Read </span><span style="color:#79B8FF">`CLAUDE.md`</span><span style="color:#E1E4E8"> first and follow it.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Inputs you should have been given</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The single change to make, and why.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The eval command to run afterwards, and the run label.</span></span>
+<span class="line"><span style="color:#E1E4E8">If either is missing or the change is ambiguous, stop and say what's missing. Don't guess.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## How to work</span></span>
+<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8"> Make the smallest change that does the job. Don't refactor nearby code or add features.</span></span>
+<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8"> Never edit </span><span style="color:#79B8FF">`evals/validator.py`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`evals/cases.jsonl`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`evals/oracle.py`</span><span style="color:#E1E4E8">, or </span><span style="color:#79B8FF">`data/`</span><span style="color:#E1E4E8">. If you</span></span>
+<span class="line"><span style="color:#E1E4E8">   think one is wrong, report it instead.</span></span>
+<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8"> Run the eval command you were given. If it crashes, fix the crash only, then run it again.</span></span>
+<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8"> Commit in your worktree with a message naming the change.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report back (keep it short)</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Change:**</span><span style="color:#E1E4E8"> one sentence</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Diff summary:**</span><span style="color:#E1E4E8"> files and what changed (key lines only)</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Eval:**</span><span style="color:#E1E4E8"> the summary block exactly as </span><span style="color:#79B8FF">`run_eval.py`</span><span style="color:#E1E4E8"> printed it (valid-cart %, buckets, $/task, p50/p95, failed checks, failing cases)</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Compared to the previous run:**</span><span style="color:#E1E4E8"> better/worse/same, and which cases flipped</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Surprises / risks:**</span><span style="color:#E1E4E8"> anything that looked off, including any suspected bug in the harness</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Branch:**</span><span style="color:#E1E4E8"> the worktree branch name, so the main session can merge it</span></span></code></pre>
+<h2 id="skeptic">Skeptic</h2>
+<p>Save as <code>.claude/agents/skeptic.md</code>. Opus. It can read, search, and re-measure. It changes no files. Give it a claim (“v2 beats v1 because X”) before a number is treated as a result.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"><span style="color:#E1E4E8">name: skeptic</span></span>
+<span class="line"><span style="color:#E1E4E8">description: Tries to disprove a result before you rely on it. Give it the claim ("v2 beats v1 because check_cart fixed budget errors"). Use before any number is treated as a result.</span></span>
+<span class="line"><span style="color:#E1E4E8">model: opus</span></span>
+<span class="line"><span style="color:#E1E4E8">tools: Read, Grep, Glob, Bash</span></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"><span style="color:#E1E4E8">Assume the headline number is wrong. Look for leakage, overfitting to the eval set,</span></span>
+<span class="line"><span style="color:#E1E4E8">cherry-picked runs, and variance. Change no files; report what survives.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Bash is for reading and re-measuring only</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> OK: </span><span style="color:#79B8FF">`grep`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`cat`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`git log`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`python3 -c`</span><span style="color:#E1E4E8"> one-liners over </span><span style="color:#79B8FF">`results/*.jsonl`</span><span style="color:#E1E4E8">, and</span></span>
+<span class="line"><span style="color:#79B8FF">  `python3 evals/run_eval.py ... --no-record`</span><span style="color:#E1E4E8"> (which writes nothing).</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Never: edit, create, delete or move files; </span><span style="color:#79B8FF">`git commit`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`checkout`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`reset`</span><span style="color:#E1E4E8">; installs; anything</span></span>
+<span class="line"><span style="color:#E1E4E8">  using the network apart from the agent's own LLM calls inside a </span><span style="color:#79B8FF">`--no-record`</span><span style="color:#E1E4E8"> eval re-run.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Re-runs cost money. Do at most one </span><span style="color:#79B8FF">`--trials 3`</span><span style="color:#E1E4E8"> re-run, and only if variance is the open question.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Where to look</span></span>
+<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8;font-weight:bold"> **Variance:**</span><span style="color:#E1E4E8"> n=40. Is the gain bigger than about 5 points? Was it </span><span style="color:#79B8FF">`--trials 3`</span><span style="color:#E1E4E8"> with ± reported? Is the headline the best of several runs (compare all rows in </span><span style="color:#79B8FF">`results/RESULTS.md`</span><span style="color:#E1E4E8"> with the same label)?</span></span>
+<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8;font-weight:bold"> **Leakage:**</span><span style="color:#E1E4E8"> does agent code read </span><span style="color:#79B8FF">`constraints`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`expected`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`bucket`</span><span style="color:#E1E4E8"> or </span><span style="color:#79B8FF">`cases.jsonl`</span><span style="color:#E1E4E8">, or hard-code case ids, item ids or request text?</span></span>
+<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8;font-weight:bold"> **Overfitting:**</span><span style="color:#E1E4E8"> are prompt rules oddly specific to eval cases (pesto, cheesecake, Treasure Island, rotisserie chicken)? Would they still help on new requests?</span></span>
+<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8;font-weight:bold"> **Metric gaming:**</span><span style="color:#E1E4E8"> did the score rise by clarifying more? Compare the cart buckets (typical, tight) with the clarify buckets (impossible, ambiguous). Do the clarifying questions give the real reason?</span></span>
+<span class="line"><span style="color:#FFAB70">5.</span><span style="color:#E1E4E8;font-weight:bold"> **Attribution:**</span><span style="color:#E1E4E8"> did only one thing change (</span><span style="color:#79B8FF">`NOTES.md`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">)? Which case ids flipped, and does the claimed mechanism explain </span><span style="color:#E1E4E8;font-style:italic">*those*</span><span style="color:#E1E4E8">?</span></span>
+<span class="line"><span style="color:#FFAB70">6.</span><span style="color:#E1E4E8;font-weight:bold"> **Harness integrity:**</span><span style="color:#E1E4E8"> were </span><span style="color:#79B8FF">`evals/validator.py`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`evals/cases.jsonl`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`evals/oracle.py`</span><span style="color:#E1E4E8"> or </span><span style="color:#79B8FF">`data/`</span><span style="color:#E1E4E8"> changed (</span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">)?</span></span>
+<span class="line"><span style="color:#FFAB70">7.</span><span style="color:#E1E4E8;font-weight:bold"> **Cost and latency:**</span><span style="color:#E1E4E8"> did quality rise only because $/task or p95 got much worse, without saying so?</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Verdict:**</span><span style="color:#E1E4E8"> HOLDS / HOLDS WITH CAVEATS / DOES NOT HOLD</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Evidence:**</span><span style="color:#E1E4E8"> bullet points, each citing a file:line or a case id</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What survives:**</span><span style="color:#E1E4E8"> the honest one-sentence version of the claim</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What would settle it:**</span><span style="color:#E1E4E8"> the cheapest extra run or check</span></span></code></pre>
+<p>The last skeptic pass on the meal sentence was HOLDS WITH CAVEATS: the mechanism showed up in the flipped cases, the question text is still ungraded, and one run is not a claim.</p> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
+© 2026 Haily Nguyen
+<span class="footer-links"> <a href="https://github.com/hailyngx" target="_blank" rel="noreferrer">GitHub</a> <a href="https://www.linkedin.com/in/haily-nguyen/" target="_blank" rel="noreferrer">LinkedIn</a> </span> </p> </footer> </div> <div class="portrait-view" data-portrait-view hidden> <img src="/images/haily.png" alt="Haily Nguyen"> </div> <script>
+      (function () {
+        var root = document.documentElement;
+        var button = document.querySelector("[data-theme-toggle]");
+        if (!button) return;
+
+        function label(theme) {
+          return theme === "night" ? "☀️" : "🌙";
+        }
+
+        function currentTheme() {
+          return root.getAttribute("data-theme") === "night" ? "night" : "day";
+        }
+
+        function apply(theme) {
+          root.setAttribute("data-theme", theme);
+          try {
+            localStorage.setItem("theme", theme);
+          } catch (e) {}
+          button.textContent = label(theme);
+          button.setAttribute(
+            "aria-label",
+            theme === "night" ? "Switch to day mode" : "Switch to night mode"
+          );
+        }
+
+        apply(currentTheme());
+        button.addEventListener("click", function () {
+          apply(currentTheme() === "night" ? "day" : "night");
+        });
+      })();
+    </script> <script>
+      (function () {
+        var openLink = document.querySelector("[data-portrait-open]");
+        var view = document.querySelector("[data-portrait-view]");
+        if (!openLink || !view) return;
+
+        function openView(event) {
+          event.preventDefault();
+          view.hidden = false;
+        }
+
+        function closeView() {
+          view.hidden = true;
+        }
+
+        openLink.addEventListener("click", openView);
+        view.addEventListener("click", closeView);
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape") closeView();
+        });
+      })();
+    </script> </body> </html>
