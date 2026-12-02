@@ -251,11 +251,15 @@ Slide 1 uses `h1` instead of `h2`. Classes already in the file: `.cols`, `.cols3
 
 ## The example
 
-The cart agent is the project this loop was run on. The template is the readout. The second deck is this run. The repo is the work.
+The cart agent is the project this loop was run on. The repo is the work.
 
-Template
+Deep dive
 
-<iframe class="deck" src="/decks/template.html" title="Deck template"></iframe>
+<iframe class="deck" src="/decks/slide-template.html" title="Deep-dive slide template"></iframe>
+
+Readout
+
+<iframe class="deck" src="/decks/template.html" title="Readout deck"></iframe>
 
 Cart agent
 
@@ -285,6 +289,7 @@ cart-agent
 ├── data/
 ├── tests/
 ├── results/RESULTS.md
+├── slides/slide-template/
 ├── slides/template.html
 ├── slides/deck.html
 ├── smoke_test.py
