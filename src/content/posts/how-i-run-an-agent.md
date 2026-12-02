@@ -201,7 +201,7 @@ Eleven slides, in this order. The notes carry the caveat. The slide itself does 
 
 ## A worked example: turning a sentence into a cart
 
-A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store's cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by `evals/validator.py`. The filled deck for this project is [the cart-agent deck](/decks/cart-agent.html).
+A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store's cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by `evals/validator.py`. The code is [hailyngx/cart-agent](https://github.com/hailyngx/cart-agent). The filled deck for this project is [the cart-agent deck](/decks/cart-agent.html).
 
 The frozen files here are `evals/validator.py`, `evals/cases.jsonl`, `evals/oracle.py`, and `data/`. `oracle.py` is an exact min-cost solver, and `evals/check_labels.py` uses it to prove that every cart label is satisfiable and every impossible label is not. `data/make_catalog.py` regenerates the seeded catalog. I do not run it to make a case pass.
 
