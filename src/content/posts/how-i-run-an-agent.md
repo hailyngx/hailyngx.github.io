@@ -6,6 +6,18 @@ tags:
   - notes
 ---
 
+Template
+
+<iframe class="deck" src="/decks/slide-template.html" title="Deep-dive slide template"></iframe>
+
+Readout
+
+<iframe class="deck" src="/decks/template.html" title="Readout deck"></iframe>
+
+Cart agent
+
+<iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
+
 A tool-calling agent will look finished before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. The easiest way to move the number is to edit the test. I keep a kit I can copy onto a machine that has never seen the problem. The kit spends nothing until I ask it to, and the score is computed by code that is frozen before the first paid call.
 
 On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four calls a task. That was a single run. It is not a claim yet.
@@ -190,9 +202,7 @@ python3 slides/deck.py
 python3 -m http.server -d slides 8765
 ```
 
-The layouts the deck is built from:
-
-<iframe class="deck" src="/decks/slide-template.html" title="Deep-dive slide template"></iframe>
+The layouts are the template at the top of this page.
 
 ## Spending money
 
@@ -240,9 +250,7 @@ The skeptic is an Opus session with read, search, and shell. It changes no files
 
 ## One run of it
 
-The cart agent is the project this loop was run on. A customer describes a meal. The agent returns one store's cart, or it asks one question. The metric is valid-cart rate. The code is [hailyngx/cart-agent](https://github.com/hailyngx/cart-agent). The deck is this run.
-
-<iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
+The cart agent is the project this loop was run on. A customer describes a meal. The agent returns one store's cart, or it asks one question. The metric is valid-cart rate. The code is [hailyngx/cart-agent](https://github.com/hailyngx/cart-agent). The deck is the third one at the top of this page.
 
 The harness, before any model number, scored a label-reading cheater at 100, an always-clarify policy at 40, a system that invented an id at 0, and a keyword floor at 45. Always-clarify landing on 40 is the share of cases where a question is the right outcome.
 
