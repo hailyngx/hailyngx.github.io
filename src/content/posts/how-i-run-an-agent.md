@@ -48,7 +48,7 @@ cd ~/trial
 bash setup.sh --allowlist --hooks
 ```
 
-`setup.sh` spends no money. It creates the venv, installs `anthropic` and `pytest`, runs the kit tests on a fake client, proves the harness, ignores `.claude/worktrees/`, makes the first git commit if the folder is not already a repo, and checks the key without printing it. `--allowlist` writes `allowlist.example.json` into `.claude/settings.json`, so python, pytest, and git stop asking. That allows `python3 *`, which means any code. Fine in `~/trial` only. `--hooks` adds a Stop hook that runs the unit tests before a turn ends, and a status line with the model, context percent, and session cost. The status line needs `jq` (`brew install jq`). The hook runs unit tests only, never a paid eval. Both flags are optional. Leave them off and permissions stay as they were. They are committed with the first commit, so a worktree gets them too. `bash setup.sh --help` lists the flags. `bash setup.sh --venv-only` is what a new worktree runs first, because a worktree starts without `.venv`.
+`setup.sh` spends no money. It creates the venv, installs `anthropic`, `pytest`, and `ruff`, and then runs every free check: the kit tests, the scorer pin, the invariant tests, the skill and doc lint, and ruff. A failure stops setup. Fix the code or the doc. Do not weaken the test. It then proves the harness, ignores `.claude/worktrees/`, makes the first git commit if the folder is not already a repo, and checks the key without printing it. `--allowlist` writes `allowlist.example.json` into `.claude/settings.json`, so python, pytest, and git stop asking. That allows `python3 *`, which means any code. Fine in `~/trial` only. `--hooks` adds a Stop hook that runs the unit tests before a turn ends, and a status line with the model, context percent, and session cost. The status line needs `jq` (`brew install jq`). The hook runs unit tests only, never a paid eval. Both flags are optional. Leave them off and permissions stay as they were. They are committed with the first commit, so a worktree gets them too. `bash setup.sh --help` lists the flags. `bash setup.sh --venv-only` is what a new worktree runs first, because a worktree starts without `.venv`.
 
 **The key is never printed, and it is never exported.** Paid commands get it at the start of the line. It does not go in a file, a log, `NOTES.md`, the chat, `~/.zshrc`, or `~/.zshenv`. An exported key makes Claude Code bill that key instead of the subscription, and `claude -p` does it without asking. `setup.sh` warns if it finds one. If the day hands you a key as an environment variable, use it for paid commands, and start Claude Code from a shell that does not have it.
 
@@ -149,6 +149,8 @@ If a label can be computed, by a solver or a constraint check, write the checker
 
 `evals/scorer.py` is the metric. Deterministic checks first: correctness, schema, constraints, grounding. A fact or an id that the user sees has to come from a tool or a data source in that run. Each check returns true, false, or `None` when it does not apply, so it cannot pass for free. The return is `passed`, `score`, `checks`, and `failed`. One headline number.
 
+Pin that meaning in `tests/test_scorer.py`. Replace the starter `KNOWN` examples with ones you write yourself, not the model that wrote the scorer. At least three correct outputs. At least three near-misses that must fail: one fact wrong, a constraint just over the limit, an ask when it should have answered, and the reverse. Each near-miss names the check that catches it. One case where a check does not apply, and that check is `None`, never true. `.venv/bin/python -m pytest -q tests/test_scorer.py` has to pass. The contract tests in that file also prove, on every case, that the oracle passes and an empty output fails.
+
 If quality needs a judgment, tone or helpfulness or a fact inside free text, `src/judge.py` is a separate number. It asks yes or no, on Sonnet by default. Label about 20 outputs yourself, then `.venv/bin/python evals/calibrate_judge.py labels.jsonl`. Trust it only at kappa 0.6 or better. It is never the headline.
 
 Prove the harness before any paid call. Oracle is 100. Always-none is 0. Crasher is 0, and every case is an error. Then add a floor to `evals/baselines.py`, rules or a regex, no model, and record it. That is the number the real system has to beat.
@@ -160,7 +162,7 @@ done
 .venv/bin/python evals/run_eval.py --system evals.baselines:floor --label "floor"
 ```
 
-Commit `Eval set + scorer`. Then `/slide-note eval`, with the case mix and the harness numbers. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in `NOTES.md`, and re-run every row that will be compared.
+`.venv/bin/python -m pytest -q` is all green, then commit `Eval set + scorer`. Then `/slide-note eval`, with the case mix and the harness numbers. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in `NOTES.md`, and re-run every row that will be compared.
 
 ### The baseline
 
@@ -255,6 +257,8 @@ On Opus 5.5 there is no `thinking` parameter. Sending `disabled` returns 400, be
 A static system prompt plus `cache_control` set to `ephemeral` is what turns caching on. Per-request values stay in the user message. The assistant `content` is appended unchanged. All tool results go back in one user message. `refusal`, `max_tokens`, and `pause_turn` are handled, not ignored.
 
 The contract the runner calls is `run(inp, ctx)`. It returns `output`, `usage` with `llm_calls` and `cost_usd`, and optionally `note` and `trace`. No file under `src/` reads `evals/`. The system never sees `expected` or `bucket`.
+
+Those rules are tests now, and they are free. `tests/test_invariants.py` fails if the system reads labels, if any file other than `src/llm.py` imports the SDK, if a secret is on disk, or if a paid script runs on import. `tests/test_project.py` lints the skills, the agents, and the docs: every path a doc names has to exist, `/paid-run` stays user-only, and a reviewer cannot edit. It also runs ruff, which looks for bugs and syntax only, not style. `slides/` has to parse as Python 3.9, because that is the system Python that builds the deck. `.venv/bin/ruff check .` is the same lint on its own. If one of these fails, fix the code or the doc. Do not weaken the test.
 
 ## The four roles
 
