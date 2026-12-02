@@ -91,7 +91,7 @@ One change per run, labeled by what changed. I stay with a single agent until an
 
 ## The role that makes the change
 
-The implementer is a Sonnet session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It is not for open-ended design. That split is deliberate: the session that is planning does not also get to widen the patch while the eval is running.
+The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It is not for open-ended design. That split is deliberate: the session that is planning does not also get to widen the patch while the eval is running.
 
 The worktree branches from the last commit on the default branch, so I commit before delegating or the implementer builds on a stale tree. I run at most two at once, and only when they touch different files. The file is `.claude/agents/implementer.md`.
 
@@ -99,7 +99,7 @@ The worktree branches from the last commit on the default branch, so I commit be
 ---
 name: implementer
 description: Implements ONE scoped change (e.g. "add one tool and re-run the eval") in its own git worktree, runs the eval, and reports the diff plus the results row. Use for well-specified changes while the main session keeps planning. Not for open-ended design.
-model: sonnet
+model: claude-opus-5-5
 isolation: worktree
 maxTurns: 60
 color: blue
