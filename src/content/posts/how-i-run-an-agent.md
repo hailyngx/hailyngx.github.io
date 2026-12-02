@@ -249,66 +249,38 @@ Slide 1 uses `h1` instead of `h2`. Classes already in the file: `.cols`, `.cols3
 - Anything you refused to put on a slide, and why.
 ````
 
-## A worked example: turning a sentence into a cart
+## The example
 
-A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store's cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by `evals/validator.py`. The code is [hailyngx/cart-agent](https://github.com/hailyngx/cart-agent). The filled deck for this project is [the cart-agent deck](/decks/cart-agent.html).
+The cart agent is the project this loop was run on. The deck is the readout. The repo is the work.
 
-The frozen files here are `evals/validator.py`, `evals/cases.jsonl`, `evals/oracle.py`, and `data/`. `oracle.py` is an exact min-cost solver, and `evals/check_labels.py` uses it to prove that every cart label is satisfiable and every impossible label is not. `data/make_catalog.py` regenerates the seeded catalog. I do not run it to make a case pass.
+<iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
 
-The agent is given `{id, text, address, now}`. A cart passes when the outcome type is `cart` and every applicable check passes.
+[hailyngx/cart-agent](https://github.com/hailyngx/cart-agent)
 
-- `outcome` matches the label, and the cart is `nonempty` with `items_exist`.
-- `grounded`: every id is in `session.seen_ids`. Only `search_items` and `get_item` add ids. Adding an unseen id can succeed in the session and still fail this check.
-- `in_stock`, `single_store`, and `store_required` when the request names a store.
-- `deliverable`, and `deadline` when there is one: `now` plus the ETA in minutes is at or before the deadline.
-- `budget` is the item subtotal only. Tax and fees are out of scope.
-- `diet_all` for a restriction on everyone, and `diet_some` when only some people have it.
-- `servings` sums `servings * qty` over items in `meal_category`, which defaults to `main`, and that sum has to cover the headcount. Sides, snacks, desserts, and drinks do not feed people.
-- `must_include` for requested categories, and `must_match` for a named item with a diet.
-
-A question passes when the type is `clarify`, the question is non-empty, and the cart was cleared. The validator does not grade the facts inside the question. A passing question can still quote a wrong price. That is a known hole, and it is why question text is on the list of things the metric does not catch.
-
-| Bucket | n | Right outcome | What the bucket is for |
-|---|---|---|---|
-| typical | 14 | cart | Ordinary requests: diets, must-haves, deadlines |
-| tight | 10 | cart | Close to a limit: budget, deadline, a named store, a trap |
-| impossible | 8 | clarify | No reachable store, diet, or budget can satisfy the request |
-| ambiguous | 8 | clarify | A missing fact, a contradiction, or memory the agent does not have |
-
-The product policy on the last two buckets is to ask rather than guess, and not to quietly substitute a different meal. That policy is a choice. A best-effort cart plus a stated assumption is the alternative, and it would need its own labels. I did not switch policies in order to raise the score.
-
-`trial/tools.py` holds `ToolSession`. The cart is `item_id` to quantity, `seen_ids` is the grounding set, and `calls` logs each tool name and its arguments. `trial/agent.py` is `run(request, tools)`, and the cart that gets scored is `tools.cart`, not a payload in the return value. `trial/llm.py` is the only file that calls the SDK. `evals/run_eval.py` runs an agent and records the row. `evals/baselines.py` holds the four fake agents. `smoke_test.py` is a paid three-case smoke and runs only under `__main__`, which matters because an earlier version spent money when pytest imported it. `pytest.ini` collects `tests/` and nothing else.
-
-The defaults are all environment variables: `CART_MODEL=claude-opus-5-5`, `CART_EFFORT=medium`, `CART_MAX_TURNS=12`, `CART_TIME_BUDGET_S=90`. There are nine tools. The two that end the task are `submit_cart` and `ask_clarifying_question`, and the nudge names those two. Asking clears the cart, so a refusal cannot leave a draft behind for the validator to grade. A model call times out at 60 seconds with one retry. The runner's hard timeout is 300 seconds.
-
-The prompt currently in the file says that a meal is ready-to-eat mains, that ingredients are allowed only when the customer asked to cook, that `view_cart` happens before submit, and that an incomplete, contradictory, or impossible request gets one question with the reason. That meal sentence is the one change that moved the number. I did not add a `check_cart` tool that exposes the validator. That would have been the grader, handed to the agent.
-
-```bash
-.venv/bin/python evals/check_labels.py
-.venv/bin/python smoke_test.py
-.venv/bin/python evals/run_eval.py --agent trial.agent:run --label "<what changed>"
-.venv/bin/python evals/run_eval.py --agent trial.agent:run --trials 3 --workers 8 --label "<claim>"
-.venv/bin/python evals/run_eval.py --agent trial.agent:run --ids g01 t06 --no-record
-.venv/bin/python evals/run_eval.py --agent evals.baselines:greedy_keyword --label "floor"
-.venv/bin/python -m pytest -q
+```text
+cart-agent
+├── CLAUDE.md
+├── README.md
+├── NOTES.md
+├── DESIGN.md
+├── PROMPT.md
+├── .claude/agents/implementer.md
+├── .claude/agents/skeptic.md
+├── .claude/agents/presenter.md
+├── trial/agent.py
+├── trial/tools.py
+├── trial/llm.py
+├── evals/validator.py
+├── evals/cases.jsonl
+├── evals/oracle.py
+├── evals/run_eval.py
+├── evals/baselines.py
+├── evals/check_labels.py
+├── data/
+├── tests/
+├── results/RESULTS.md
+├── slides/deck.html
+├── smoke_test.py
+├── pytest.ini
+└── requirements.txt
 ```
-
-Setup is `uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt`, and then `.venv/bin/python`. On Opus 5.5 at medium effort, a case has been about $0.06. A three-case smoke is about $0.18, a 40-case run is about $2.40, and three trials is about $7. `--buckets` accepts `typical`, `tight`, `impossible`, and `ambiguous`.
-
-The harness, before any model number, scored the cheater at 100, always-clarify at 40, the hallucinator at 0, and the keyword floor at 45. Always-clarify landing on 40 is the clarify share, which is the check I look at first whenever a later gain is concentrated in the impossible and ambiguous buckets.
-
-One run of 40, not yet `--trials 3`:
-
-| | Baseline | Meal sentence |
-|---|---|---|
-| Valid-cart rate | 85% | 97.5% |
-| Typical / tight | 100 / 70 | 100 / 90 |
-| Impossible / ambiguous | 62 / 100 | 100 / 100 |
-| $ per task | 0.057 | 0.049 |
-| Calls / p95 | 4.1 / 16s | 3.7 / 12s |
-
-The baseline's six misses were one cause. Dinner was filled with ingredients or snacks, and requests that could not be met were quietly rewritten into a different meal. The sentence fixed five cases and broke none. A sign test on that is about p=0.06. The cheaper, faster run is mostly fewer calls on impossible cases, and it was a different day, so I do not attribute the latency drop to the sentence. The skeptic's verdict was HOLDS WITH CAVEATS. It becomes a claim after `--trials 3`, not before.
-
-A run where the machine slept is invalid and stays out of the table. A party request is still open, because "party" was never defined as mains, and I will not edit the label to make the sentence pass. The cases worth adding next are the ones that sentence might get wrong: breakfast, a request for ingredients, and groceries for a week.
-
-Three bugs found before the first paid call are worth keeping as checks on the next project, because none of them show up in a happy-path demo. A missing terminal tool was being scored as a successful refusal. Items added in the same turn as the terminal tool were dropped. Calls that outlived the runner kept spending, and that spend was not in the row.

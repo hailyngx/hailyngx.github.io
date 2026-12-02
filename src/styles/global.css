@@ -402,6 +402,15 @@ del {
   white-space: pre-wrap;
 }
 
+.prose iframe.deck {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1320 / 760;
+  margin: 0.85rem 0 1.1rem;
+  border: 0.7px solid var(--rule-soft);
+  background: #f4f4f6;
+}
+
 .prose ul,
 .prose ol {
   margin: 0.65rem 0 0.85rem 1.35rem;
