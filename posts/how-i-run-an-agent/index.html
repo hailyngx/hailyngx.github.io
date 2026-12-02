@@ -13,7 +13,7 @@
           document.documentElement.setAttribute("data-theme", "day");
         }
       })();
-    </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.DAgpgfur.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
+    </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.CXXW7Quy.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
 🌙
 </button> </div> </header>  <article> <header class="article-header"> <h1>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A tool-calling agent will look finished long before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. Worse, the easiest way to move the number is to edit the test. I wanted a loop where the score means one thing, a single change is the only thing that could have moved it, and a second pass tries to show the number is wrong before I treat it as a result.</p>
 <p>The loop has four parts. A metric that code computes, with the cases split so a refusal cannot hide inside the average. A runner that records dollars and latency next to that metric, including on failures. Three Claude roles. One makes the change, one tries to disprove the number, and one puts on the deck only what survived that. The deck has a fixed outline, so the caveat is said in the same breath as the number. On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four model calls a task. That lift is a single run. It is not a claim yet.</p>
@@ -223,110 +223,35 @@
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The skeptic verdict you honored, and the one sentence that survived.</span></span>
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Which slides you changed.</span></span>
 <span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Anything you refused to put on a slide, and why.</span></span></code></pre>
-<h2 id="a-worked-example-turning-a-sentence-into-a-cart">A worked example: turning a sentence into a cart</h2>
-<p>A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store’s cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by <code>evals/validator.py</code>. The code is <a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a>. The filled deck for this project is <a href="/decks/cart-agent.html">the cart-agent deck</a>.</p>
-<p>The frozen files here are <code>evals/validator.py</code>, <code>evals/cases.jsonl</code>, <code>evals/oracle.py</code>, and <code>data/</code>. <code>oracle.py</code> is an exact min-cost solver, and <code>evals/check_labels.py</code> uses it to prove that every cart label is satisfiable and every impossible label is not. <code>data/make_catalog.py</code> regenerates the seeded catalog. I do not run it to make a case pass.</p>
-<p>The agent is given <code>{id, text, address, now}</code>. A cart passes when the outcome type is <code>cart</code> and every applicable check passes.</p>
-<ul>
-<li><code>outcome</code> matches the label, and the cart is <code>nonempty</code> with <code>items_exist</code>.</li>
-<li><code>grounded</code>: every id is in <code>session.seen_ids</code>. Only <code>search_items</code> and <code>get_item</code> add ids. Adding an unseen id can succeed in the session and still fail this check.</li>
-<li><code>in_stock</code>, <code>single_store</code>, and <code>store_required</code> when the request names a store.</li>
-<li><code>deliverable</code>, and <code>deadline</code> when there is one: <code>now</code> plus the ETA in minutes is at or before the deadline.</li>
-<li><code>budget</code> is the item subtotal only. Tax and fees are out of scope.</li>
-<li><code>diet_all</code> for a restriction on everyone, and <code>diet_some</code> when only some people have it.</li>
-<li><code>servings</code> sums <code>servings * qty</code> over items in <code>meal_category</code>, which defaults to <code>main</code>, and that sum has to cover the headcount. Sides, snacks, desserts, and drinks do not feed people.</li>
-<li><code>must_include</code> for requested categories, and <code>must_match</code> for a named item with a diet.</li>
-</ul>
-<p>A question passes when the type is <code>clarify</code>, the question is non-empty, and the cart was cleared. The validator does not grade the facts inside the question. A passing question can still quote a wrong price. That is a known hole, and it is why question text is on the list of things the metric does not catch.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Bucket</th><th>n</th><th>Right outcome</th><th>What the bucket is for</th></tr></thead><tbody><tr><td>typical</td><td>14</td><td>cart</td><td>Ordinary requests: diets, must-haves, deadlines</td></tr><tr><td>tight</td><td>10</td><td>cart</td><td>Close to a limit: budget, deadline, a named store, a trap</td></tr><tr><td>impossible</td><td>8</td><td>clarify</td><td>No reachable store, diet, or budget can satisfy the request</td></tr><tr><td>ambiguous</td><td>8</td><td>clarify</td><td>A missing fact, a contradiction, or memory the agent does not have</td></tr></tbody></table>
-<p>The product policy on the last two buckets is to ask rather than guess, and not to quietly substitute a different meal. That policy is a choice. A best-effort cart plus a stated assumption is the alternative, and it would need its own labels. I did not switch policies in order to raise the score.</p>
-<p><code>trial/tools.py</code> holds <code>ToolSession</code>. The cart is <code>item_id</code> to quantity, <code>seen_ids</code> is the grounding set, and <code>calls</code> logs each tool name and its arguments. <code>trial/agent.py</code> is <code>run(request, tools)</code>, and the cart that gets scored is <code>tools.cart</code>, not a payload in the return value. <code>trial/llm.py</code> is the only file that calls the SDK. <code>evals/run_eval.py</code> runs an agent and records the row. <code>evals/baselines.py</code> holds the four fake agents. <code>smoke_test.py</code> is a paid three-case smoke and runs only under <code>__main__</code>, which matters because an earlier version spent money when pytest imported it. <code>pytest.ini</code> collects <code>tests/</code> and nothing else.</p>
-<p>The defaults are all environment variables: <code>CART_MODEL=claude-opus-5-5</code>, <code>CART_EFFORT=medium</code>, <code>CART_MAX_TURNS=12</code>, <code>CART_TIME_BUDGET_S=90</code>. There are nine tools. The two that end the task are <code>submit_cart</code> and <code>ask_clarifying_question</code>, and the nudge names those two. Asking clears the cart, so a refusal cannot leave a draft behind for the validator to grade. A model call times out at 60 seconds with one retry. The runner’s hard timeout is 300 seconds.</p>
-<p>The prompt currently in the file says that a meal is ready-to-eat mains, that ingredients are allowed only when the customer asked to cook, that <code>view_cart</code> happens before submit, and that an incomplete, contradictory, or impossible request gets one question with the reason. That meal sentence is the one change that moved the number. I did not add a <code>check_cart</code> tool that exposes the validator. That would have been the grader, handed to the agent.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/check_labels.py</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> smoke_test.py</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;what changed>"</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --trials</span><span style="color:#79B8FF"> 3</span><span style="color:#79B8FF"> --workers</span><span style="color:#79B8FF"> 8</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;claim>"</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> trial.agent:run</span><span style="color:#79B8FF"> --ids</span><span style="color:#9ECBFF"> g01</span><span style="color:#9ECBFF"> t06</span><span style="color:#79B8FF"> --no-record</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --agent</span><span style="color:#9ECBFF"> evals.baselines:greedy_keyword</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "floor"</span></span>
-<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#79B8FF"> -m</span><span style="color:#9ECBFF"> pytest</span><span style="color:#79B8FF"> -q</span></span></code></pre>
-<p>Setup is <code>uv venv --python 3.13 .venv &#x26;&#x26; uv pip install --python .venv/bin/python -r requirements.txt</code>, and then <code>.venv/bin/python</code>. On Opus 5.5 at medium effort, a case has been about $0.06. A three-case smoke is about $0.18, a 40-case run is about $2.40, and three trials is about $7. <code>--buckets</code> accepts <code>typical</code>, <code>tight</code>, <code>impossible</code>, and <code>ambiguous</code>.</p>
-<p>The harness, before any model number, scored the cheater at 100, always-clarify at 40, the hallucinator at 0, and the keyword floor at 45. Always-clarify landing on 40 is the clarify share, which is the check I look at first whenever a later gain is concentrated in the impossible and ambiguous buckets.</p>
-<p>One run of 40, not yet <code>--trials 3</code>:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th></th><th>Baseline</th><th>Meal sentence</th></tr></thead><tbody><tr><td>Valid-cart rate</td><td>85%</td><td>97.5%</td></tr><tr><td>Typical / tight</td><td>100 / 70</td><td>100 / 90</td></tr><tr><td>Impossible / ambiguous</td><td>62 / 100</td><td>100 / 100</td></tr><tr><td>$ per task</td><td>0.057</td><td>0.049</td></tr><tr><td>Calls / p95</td><td>4.1 / 16s</td><td>3.7 / 12s</td></tr></tbody></table>
-<p>The baseline’s six misses were one cause. Dinner was filled with ingredients or snacks, and requests that could not be met were quietly rewritten into a different meal. The sentence fixed five cases and broke none. A sign test on that is about p=0.06. The cheaper, faster run is mostly fewer calls on impossible cases, and it was a different day, so I do not attribute the latency drop to the sentence. The skeptic’s verdict was HOLDS WITH CAVEATS. It becomes a claim after <code>--trials 3</code>, not before.</p>
-<p>A run where the machine slept is invalid and stays out of the table. A party request is still open, because “party” was never defined as mains, and I will not edit the label to make the sentence pass. The cases worth adding next are the ones that sentence might get wrong: breakfast, a request for ingredients, and groceries for a week.</p>
-<p>Three bugs found before the first paid call are worth keeping as checks on the next project, because none of them show up in a happy-path demo. A missing terminal tool was being scored as a successful refusal. Items added in the same turn as the terminal tool were dropped. Calls that outlived the runner kept spending, and that spend was not in the row.</p> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
+<h2 id="the-example">The example</h2>
+<p>The cart agent is the project this loop was run on. The deck is the readout. The repo is the work.</p>
+<iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
+<p><a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a></p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>cart-agent</span></span>
+<span class="line"><span>├── CLAUDE.md</span></span>
+<span class="line"><span>├── README.md</span></span>
+<span class="line"><span>├── NOTES.md</span></span>
+<span class="line"><span>├── DESIGN.md</span></span>
+<span class="line"><span>├── PROMPT.md</span></span>
+<span class="line"><span>├── .claude/agents/implementer.md</span></span>
+<span class="line"><span>├── .claude/agents/skeptic.md</span></span>
+<span class="line"><span>├── .claude/agents/presenter.md</span></span>
+<span class="line"><span>├── trial/agent.py</span></span>
+<span class="line"><span>├── trial/tools.py</span></span>
+<span class="line"><span>├── trial/llm.py</span></span>
+<span class="line"><span>├── evals/validator.py</span></span>
+<span class="line"><span>├── evals/cases.jsonl</span></span>
+<span class="line"><span>├── evals/oracle.py</span></span>
+<span class="line"><span>├── evals/run_eval.py</span></span>
+<span class="line"><span>├── evals/baselines.py</span></span>
+<span class="line"><span>├── evals/check_labels.py</span></span>
+<span class="line"><span>├── data/</span></span>
+<span class="line"><span>├── tests/</span></span>
+<span class="line"><span>├── results/RESULTS.md</span></span>
+<span class="line"><span>├── slides/deck.html</span></span>
+<span class="line"><span>├── smoke_test.py</span></span>
+<span class="line"><span>├── pytest.ini</span></span>
+<span class="line"><span>└── requirements.txt</span></span></code></pre> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
 © 2026 Haily Nguyen
 <span class="footer-links"> <a href="https://github.com/hailyngx" target="_blank" rel="noreferrer">GitHub</a> <a href="https://www.linkedin.com/in/haily-nguyen/" target="_blank" rel="noreferrer">LinkedIn</a> </span> </p> </footer> </div> <div class="portrait-view" data-portrait-view hidden> <img src="/images/haily.png" alt="Haily Nguyen"> </div> <script>
       (function () {
