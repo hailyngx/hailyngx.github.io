@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A tool-calling agent can post a flattering number by refusing the hard cases or by editing the test. This is the loop I use so one change has one number, and a second pass tries to break it before I repeat it."><meta name="color-scheme" content="light dark"><title>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest · haily.yevklnekqt.blog</title><script>
+<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A tool-calling agent can post a flattering number by refusing the hard cases or by editing the test. One role makes the change, one tries to break the number, and one puts on the deck only what survived."><meta name="color-scheme" content="light dark"><title>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest · haily.yevklnekqt.blog</title><script>
       (function () {
         try {
           var stored = localStorage.getItem("theme");
@@ -16,8 +16,8 @@
     </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.DAgpgfur.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
 🌙
 </button> </div> </header>  <article> <header class="article-header"> <h1>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A tool-calling agent will look finished long before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. Worse, the easiest way to move the number is to edit the test. I wanted a loop where the score means one thing, a single change is the only thing that could have moved it, and a second pass tries to show the number is wrong before I treat it as a result.</p>
-<p>The loop has four parts. A metric that code computes, with the cases split so a refusal cannot hide inside the average. A runner that records dollars and latency next to that metric, including on failures. Two Claude roles with opposite jobs, one to make the change and one to try to disprove it. And a deck with a fixed outline, so the caveat is said in the same breath as the number. On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four model calls a task. That lift is a single run. It is not a claim yet.</p>
-<p>This post covers the requirements of that loop, the design that meets them, and the two roles and the deck I actually hand to Claude. The cart agent is the worked example at the end, not the definition of the loop.</p>
+<p>The loop has four parts. A metric that code computes, with the cases split so a refusal cannot hide inside the average. A runner that records dollars and latency next to that metric, including on failures. Three Claude roles. One makes the change, one tries to disprove the number, and one puts on the deck only what survived that. The deck has a fixed outline, so the caveat is said in the same breath as the number. On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four model calls a task. That lift is a single run. It is not a claim yet.</p>
+<p>This post covers the requirements of that loop, the design that meets them, and the three roles I actually hand to Claude, including the one that builds the deck. The cart agent is the worked example at the end, not the definition of the loop.</p>
 <h2 id="requirements">Requirements</h2>
 <p>Any agent change has to survive four properties. If one of them is missing, the number is not worth repeating.</p>
 <p><strong>The score is computed, not judged.</strong> A case passes only when every applicable check passes. A check that does not apply is <code>None</code>, so it cannot pass for free. A model judging “was this good” can be a second number. It is never the first one, because a judge has variance and can be talked into the answer.</p>
@@ -163,20 +163,66 @@
 <span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"notes"</span><span style="color:#E1E4E8">>What to say out loud. Not shown on the slide.&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
 <span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">section</span><span style="color:#E1E4E8">></span></span></code></pre>
 <p>The first slide uses <code>h1</code> instead of <code>h2</code>. The classes already in the file are <code>.cols</code>, <code>.cols3</code>, <code>.card</code>, <code>.big</code> for the headline number, <code>table</code> with <code>.num</code> for right-aligned figures, <code>tr.hl</code> for the row being claimed, <code>.good</code>, <code>.bad</code>, <code>.warn</code>, and <code>svg.arch</code> for a diagram.</p>
-<p>Eleven slides, in this order. The notes carry the caveat. The slide itself does not get to skip it.</p>
-<ol>
-<li>One sentence for the task, the number, and the caveat. Cost, calls, and what is not claimed yet sit beside the number.</li>
-<li>The metric, what a pass requires, the assumptions, and the non-goals.</li>
-<li>The loop: request, agent, tools, and how a task ends. Three cards for the properties worth defending.</li>
-<li>The slices, with counts, and the harness self-tests, each with what its score proves.</li>
-<li>Floor, baseline, and the one change. One card for what holds. One card for what is not a claim yet.</li>
-<li>Error analysis, as a few rows of case, before, and after. One root cause, not a list of patches.</li>
-<li>Tradeoffs as chose, over, because, and revisit-if. Plus the gap the metric does not catch.</li>
-<li>How the work was split, including what review found before any paid call.</li>
-<li>What I would run for real: the online path, the model and the tools under it, and the offline loop back into the eval.</li>
-<li>Next work, ranked by value per hour, with a cost on each row.</li>
-<li>Three open decisions. Each one is a real fork, and each one names how it would be decided.</li>
-</ol>
+<p>The role that fills the deck is <code>.claude/agents/presenter.md</code>. It does not run until the skeptic has returned a verdict. It edits the deck and nothing else.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"><span style="color:#E1E4E8">name: presenter</span></span>
+<span class="line"><span style="color:#E1E4E8">description: Updates the readout deck from the results table, the decision log, and a skeptic verdict. Use when a number is about to be said out loud. Does not change the agent or the harness.</span></span>
+<span class="line"><span style="color:#E1E4E8">model: opus</span></span>
+<span class="line"><span style="color:#E1E4E8">tools: Read, Grep, Glob, Edit</span></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">You own </span><span style="color:#79B8FF">`slides/deck.html`</span><span style="color:#E1E4E8"> and nothing else. Read </span><span style="color:#79B8FF">`CLAUDE.md`</span><span style="color:#E1E4E8"> first. The deck is one self-contained file. Do not restyle it.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Inputs you should have been given</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The claim.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The skeptic's verdict: HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survived.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The row in </span><span style="color:#79B8FF">`results/RESULTS.md`</span><span style="color:#E1E4E8"> the number comes from.</span></span>
+<span class="line"><span style="color:#E1E4E8">If the skeptic has not run, stop. A number does not go on a slide first.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## How a slide is built</span></span>
+<span class="line"><span style="color:#E1E4E8">Keys: Right arrow, space, or a click on the right half advances. Left arrow, or a click on the left half, goes back. </span><span style="color:#79B8FF">`N`</span><span style="color:#E1E4E8"> shows speaker notes. </span><span style="color:#79B8FF">`P`</span><span style="color:#E1E4E8"> prints one slide per page. The URL hash is the slide number.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">A slide has exactly five children, in this order. The layout depends on it.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">```html</span></span>
+<span class="line"><span style="color:#E1E4E8">&#x3C;</span><span style="color:#85E89D">section</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"slide"</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"kicker"</span><span style="color:#E1E4E8">>Short label&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">>The claim, in one line&#x3C;/</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span><span style="color:#6A737D">&#x3C;!-- one body: .cols, .cols3, .card, table, .big, or svg.arch --></span><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"foot"</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>section name&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>3&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"notes"</span><span style="color:#E1E4E8">>What to say out loud. Hidden until N.&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">section</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">```</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">Slide 1 uses </span><span style="color:#79B8FF">`h1`</span><span style="color:#E1E4E8"> instead of </span><span style="color:#79B8FF">`h2`</span><span style="color:#E1E4E8">. Classes already in the file: </span><span style="color:#79B8FF">`.cols`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.cols3`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.card`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.big`</span><span style="color:#E1E4E8"> for the headline number, </span><span style="color:#79B8FF">`table`</span><span style="color:#E1E4E8"> with </span><span style="color:#79B8FF">`.num`</span><span style="color:#E1E4E8"> for right-aligned figures, </span><span style="color:#79B8FF">`tr.hl`</span><span style="color:#E1E4E8"> for the row being claimed, </span><span style="color:#79B8FF">`.good`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.bad`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.warn`</span><span style="color:#E1E4E8">, and </span><span style="color:#79B8FF">`svg.arch`</span><span style="color:#E1E4E8"> for a diagram. Do not add a stylesheet, a font, or a new slide size. Do not wrap the five children. The body has to stay </span><span style="color:#79B8FF">`:nth-last-child(3)`</span><span style="color:#E1E4E8">.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## The eleven slides</span></span>
+<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8"> One sentence for the task, the number, and the caveat in the same breath. Cost, calls, and what is not claimed yet sit beside the number.</span></span>
+<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8"> The metric, what a pass requires, the assumptions, and the non-goals.</span></span>
+<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8"> The loop: request, agent, tools, and how a task ends. Three cards for the properties worth defending.</span></span>
+<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8"> The slices, with counts, and the harness self-tests. Each fake score gets a line on what it proves.</span></span>
+<span class="line"><span style="color:#FFAB70">5.</span><span style="color:#E1E4E8"> Floor, baseline, and the one change. One card for what holds. One card for what is not a claim yet.</span></span>
+<span class="line"><span style="color:#FFAB70">6.</span><span style="color:#E1E4E8"> Error analysis. A few rows of case, before, after. One root cause, not a list of patches.</span></span>
+<span class="line"><span style="color:#FFAB70">7.</span><span style="color:#E1E4E8"> Tradeoffs: chose, over, because, revisit if. Name one gap the metric does not catch.</span></span>
+<span class="line"><span style="color:#FFAB70">8.</span><span style="color:#E1E4E8"> How the work was split, including what review found before any paid call.</span></span>
+<span class="line"><span style="color:#FFAB70">9.</span><span style="color:#E1E4E8"> What you would run for real: the online path, the model and the tools under it, and the offline loop back into the eval. Number the tradeoffs.</span></span>
+<span class="line"><span style="color:#FFAB70">10.</span><span style="color:#E1E4E8"> Next work, ranked by value per hour, with a cost on each row.</span></span>
+<span class="line"><span style="color:#FFAB70">11.</span><span style="color:#E1E4E8"> Three open decisions. Each one is a real fork with a way to decide it.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Rules</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> A single run is not a claim. If the row is one trial, the slide says so, next to the number, not only in the notes.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The notes carry what you will say. They do not carry the only copy of the caveat.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Do not read a table aloud. Talk through two tradeoffs.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Report the slices. A total can hide a model that refuses every hard case.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Validity is not quality. Say the thing the metric does not grade. On this project, that includes facts inside a clarifying question, and whether a person would want the cart.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Rank the next work by value per hour and put a cost on the row. The repeated-trial confirmation comes before a new feature.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Do not edit the validator, the cases, the label checker, the fixtures, or the agent so a slide is easier to defend.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report back</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The results row the headline number came from, and whether it was one trial or repeated trials.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The skeptic verdict you honored, and the one sentence that survived.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Which slides you changed.</span></span>
+<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Anything you refused to put on a slide, and why.</span></span></code></pre>
 <h2 id="a-worked-example-turning-a-sentence-into-a-cart">A worked example: turning a sentence into a cart</h2>
 <p>A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store’s cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by <code>evals/validator.py</code>. The code is <a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a>. The filled deck for this project is <a href="/decks/cart-agent.html">the cart-agent deck</a>.</p>
 <p>The frozen files here are <code>evals/validator.py</code>, <code>evals/cases.jsonl</code>, <code>evals/oracle.py</code>, and <code>data/</code>. <code>oracle.py</code> is an exact min-cost solver, and <code>evals/check_labels.py</code> uses it to prove that every cart label is satisfiable and every impossible label is not. <code>data/make_catalog.py</code> regenerates the seeded catalog. I do not run it to make a case pass.</p>
