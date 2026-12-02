@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cart Builder Agent: work trial readout</title>
+<style>
+  :root {
+    --ink: #1d1d1f; --muted: #5f6368; --line: #e3e3e6; --bg: #ffffff; --page: #f4f4f6;
+    --accent: #d6371f; --good: #1e7d4f; --bad: #b3261e; --warn: #8a5a00; --chip: #f1f1f4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .deck { height: 100%; display: flex; align-items: center; justify-content: center; }
+  .slide { display: none; flex: none; width: 1280px; height: 720px; background: var(--bg); padding: 56px 72px 48px;
+    position: relative; box-shadow: 0 2px 24px rgba(0,0,0,.08); border-radius: 6px; overflow: hidden;
+    transform-origin: center center; }
+  .slide.active { display: flex; flex-direction: column; }
+  .kicker { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+  h1 { font-size: 44px; line-height: 1.12; margin: 0 0 18px; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 34px; line-height: 1.15; margin: 0 0 22px; font-weight: 700; letter-spacing: -.01em; }
+  h3 { font-size: 19px; margin: 0 0 8px; }
+  p, li { font-size: 21px; }
+  ul { margin: 0; padding-left: 24px; } li { margin: 0 0 10px; }
+  .muted { color: var(--muted); } .small { font-size: 16px; } .tiny { font-size: 13px; }
+  .good { color: var(--good); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; background: #fff; }
+  .card p, .card li { font-size: 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.hl td { background: #fbf3f1; font-weight: 600; }
+  .big { font-size: 96px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 2px 12px; font-size: 15px; margin: 0 6px 6px 0; }
+  .quote { border-left: 4px solid var(--line); padding: 6px 0 6px 16px; color: #333; font-size: 18px; margin: 8px 0; }
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 20px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .flow { display: flex; align-items: stretch; gap: 14px; margin: 6px 0 18px; }
+  .box { border: 2px solid var(--ink); border-radius: 8px; padding: 12px 14px; font-size: 17px; flex: 1; background: #fff; }
+  .box.soft { border-color: var(--line); background: #fafafa; }
+  .box.acc { border-color: var(--accent); }
+  .arrow { align-self: center; font-size: 26px; color: var(--muted); }
+  .sd { margin-bottom: 10px; }
+  .lane-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+  .sd-row { display: flex; align-items: stretch; gap: 10px; }
+  .node { flex: 1; border: 2px solid var(--ink); border-radius: 8px; padding: 6px 12px; background: #fff; font-size: 15px; line-height: 1.3; }
+  .node b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .node span { color: var(--muted); font-size: 13.5px; }
+  .node.soft { border-color: var(--line); background: #fafafa; }
+  .node.acc { border-color: var(--accent); }
+  .node.gate { border-color: var(--good); background: #f3faf6; }
+  .node.wide { font-size: 14.5px; } .node.wide b { display: inline; }
+  .tag { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .arr { align-self: center; color: var(--muted); font-size: 20px; }
+  .od .card { padding: 12px 16px; } .od h3 { font-size: 17px; margin-bottom: 4px; } .od p { font-size: 14.5px; margin: 0 0 6px; line-height: 1.35; }
+  table.tt { font-size: 15px; } table.tt th { font-size: 12px; padding: 6px 10px; } table.tt td { padding: 5px 10px; }
+  svg.arch { width: 100%; height: auto; display: block; }
+  svg.arch .n rect { fill: #fff; stroke: #1d1d1f; stroke-width: 2; }
+  svg.arch .n.soft rect { fill: #fafafa; stroke: #d9d9de; }
+  svg.arch .n.acc rect { stroke: #d6371f; }
+  svg.arch .n.gate rect { fill: #f3faf6; stroke: #1e7d4f; }
+  svg.arch .t { font-size: 18px; font-weight: 700; text-anchor: middle; fill: #1d1d1f; }
+  svg.arch .s { font-size: 14px; text-anchor: middle; fill: #5f6368; }
+  svg.arch .lane { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #5f6368; }
+  svg.arch .e { stroke: #8a8f98; stroke-width: 2; fill: none; }
+  svg.arch .e.dash { stroke-dasharray: 6 5; }
+  svg.arch .band { fill: #fafafa; stroke: #d9d9de; stroke-width: 1.5; stroke-dasharray: 6 5; }
+  svg.arch .loop { font-size: 17px; font-weight: 600; text-anchor: middle; fill: #1d1d1f; word-spacing: 2px; }
+  svg.arch .badge circle { fill: #d6371f; }
+  svg.arch .badge text { fill: #fff; font-size: 14px; font-weight: 700; text-anchor: middle; }
+  .tradeoffs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
+  .tradeoffs > div { display: flex; gap: 10px; align-items: flex-start; }
+  .tradeoffs .bn { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #d6371f; color: #fff;
+    font-size: 14px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .tradeoffs span b { display: block; font-size: 16px; }
+  .tradeoffs em { font-style: normal; color: #5f6368; font-size: 14.5px; }
+  .notes { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto;
+    background: #111; color: #eee; padding: 16px 24px; font-size: 16px; line-height: 1.5; z-index: 10; }
+  body.show-notes .notes.current { display: block; }
+  .hint { position: fixed; bottom: 8px; right: 14px; font-size: 12px; color: var(--muted); }
+  @media (max-height: 820px), (max-width: 1340px) { .hint { display: none; } }
+
+  /* ---- polish layer: one type scale. titles 48/32 · body 20 · secondary 17 · caption 14 · micro 12 ---- */
+  :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  html, body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1; }
+  .slide { padding: 52px 64px 56px; border-radius: 4px; }
+  .kicker { font: 600 12px/1 var(--mono); letter-spacing: .1em; margin-bottom: 14px; }
+  h1 { font-size: 48px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
+  h2 { font-size: 32px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2; margin: 0 0 6px; }
+  h3 { font-size: 20px; font-weight: 650; line-height: 1.3; margin: 0 0 10px; }
+  p, li { font-size: 20px; line-height: 1.45; }
+  ul { padding-left: 22px; } li { margin: 0 0 12px; } li:last-child { margin-bottom: 0; } li::marker { color: var(--accent); }
+  .small, p.small, ul.small li, .small li { font-size: 17px; }
+  .tiny { font-size: 14px; }
+  .muted.small { line-height: 1.45; }
+  .cols { gap: 56px; } .cols3 { gap: 20px; }
+  .card { padding: 22px 24px; border-radius: 10px; border-color: #e6e6ea; }
+  .card h3 { margin-bottom: 8px; }
+  .card p, .card li { font-size: 17px; line-height: 1.5; }
+  .card p + p { margin-top: 12px; }
+  .cols:has(> .card), .cols3:has(> .card) { align-items: stretch; }
+  table { font-size: 17px; }
+  table.small { font-size: 17px; }
+  th { font: 600 12px/1.2 var(--mono); letter-spacing: .08em; padding: 10px 14px; border-bottom: 1.5px solid var(--ink); }
+  td { padding: 13px 14px; line-height: 1.4; }
+  td:first-child, th:first-child { padding-left: 0; } td:last-child, th:last-child { padding-right: 0; }
+  tr.hl td { background: #fbf1ee; } tr.hl td:first-child { padding-left: 10px; }
+  .foot { left: 64px; right: 64px; bottom: 22px; font: 12px var(--mono); letter-spacing: .02em; }
+  .big { font-size: 128px; font-weight: 700; letter-spacing: -.04em; }
+  .lane-label { font: 600 12px/1 var(--mono); letter-spacing: .1em; }
+  .tradeoffs { gap: 24px; margin-top: 22px; }
+  .tradeoffs span b { font-size: 17px; margin-bottom: 2px; } .tradeoffs em { font-size: 14px; }
+  .tradeoffs .bn { width: 24px; height: 24px; font-size: 12px; }
+  /* ---- presentation sizes (1280px canvas: pt = px × 0.75): titles 60/40 · body 24 · secondary 20 · min 16 ---- */
+  h1 { font-size: 60px; } h2 { font-size: 40px; }
+  h3 { font-size: 24px; }
+  p, li { font-size: 24px; } li { margin-bottom: 14px; }
+  .small, p.small, ul.small li, .small li { font-size: 20px; }
+  .tiny { font-size: 16px; }
+  .card p, .card li { font-size: 20px; }
+  table, table.small { font-size: 20px; }
+  th { font-size: 16px; }
+  .kicker, .lane-label { font-size: 16px; }
+  .foot { font-size: 16px; }
+  .big { font-size: 140px; }
+  .tradeoffs span b { font-size: 20px; } .tradeoffs em { font-size: 16px; }
+  .tradeoffs .bn { width: 30px; height: 30px; font-size: 16px; }
+  svg.arch .t { font-size: 20px; } svg.arch .s { font-size: 16px; } svg.arch .lane { font-size: 16px; }
+  svg.arch .loop { font-size: 20px; } svg.arch .badge text { font-size: 16px; }
+  /* vertical rhythm: the body block sits centred between the title and the footer */
+  .slide > h1 + *, .slide > h2 + * { margin-top: auto !important; }
+  .slide > :nth-last-child(3) { margin-bottom: auto; }
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: #fff; } .hint, .notes { display: none !important; }
+    .deck { display: block; height: auto; } .slide { display: flex !important; flex-direction: column; box-shadow: none; border-radius: 0; transform: none !important; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+<div class="hint">← → to move · N for speaker notes · P to print/PDF</div>
+<div class="deck" id="deck">
+
+<!-- 1 -->
+<section class="slide">
+  <div class="kicker">Work trial readout · Cart Builder Agent</div>
+  <h1>From "dinner for 4, one vegetarian, under $60" to a valid cart, or the right question</h1>
+  <div class="cols" style="margin-top:18px">
+    <div>
+      <div class="big">97.5%</div>
+      <p class="muted" style="margin-top:8px">valid-cart rate on 40 held-out-style cases<br>(baseline 85.0% · rule-based floor 45.0%)</p>
+    </div>
+    <div class="card">
+      <ul>
+        <li>~$0.05 and ~9 s per request, with 3–4 LLM calls</li>
+        <li>Single agent on Claude Opus 5.5 with 9 tools, 2 of which end the task</li>
+        <li>Deterministic validator, with labels proven by an exact solver</li>
+        <li><span class="warn">Caveat:</span> one run per version, 3-trial confirmation pending</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Mock trial · rehearsal</span><span>1</span></div>
+  <div class="notes">30 seconds. Lead with the number and the caveat in the same breath. "97.5% on my eval set, single run. Here's how I know what that number means and doesn't mean."</div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="kicker">Problem &amp; success metric</div>
+  <h2>Customers know the goal, not the items</h2>
+  <div class="cols">
+    <div>
+      <h3>One success metric: <span style="color:var(--accent)">valid-cart rate</span></h3>
+      <p class="small muted" style="margin-top:0">The share of cases where the outcome is right, judged by deterministic checks:</p>
+      <ul class="small">
+        <li><b>Satisfiable requests</b> must produce a cart that passes every check: budget · diet · in stock · single store · ETA ≤ deadline · servings ≥ headcount · <b>every item came from a tool call</b></li>
+        <li><b>Impossible or ambiguous requests</b> must produce a clarifying question, with no cart left behind</li>
+      </ul>
+      <p class="small muted">Tracked but not optimized: $/task, p50/p95 latency, LLM calls</p>
+    </div>
+    <div>
+      <h3>Assumptions I made (and would confirm)</h3>
+      <ul class="small">
+        <li>Budget = item subtotal, no tax or fees</li>
+        <li>One store per cart</li>
+        <li>A meal means ready-to-eat main dishes</li>
+        <li>On a vague or impossible request, <b>ask, don't guess</b></li>
+      </ul>
+      <h3 style="margin-top:18px">Non-goals today</h3>
+      <p class="small">Checkout and payment · memory · multi-store carts · UI · fine-tuning/RL</p>
+    </div>
+  </div>
+  <div class="foot"><span>Problem</span><span>2</span></div>
+  <div class="notes">The key choice: one metric, computed by code, not an LLM judge. Everything else is a guardrail. The "ask, don't guess" policy is a product decision, and it's my question #2 for you.</div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="kicker">What I built</div>
+  <h2>A simple agent inside a harness I trust</h2>
+  <svg class="arch" viewBox="0 0 1152 236" role="img" aria-label="Agent loop">
+    <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a8f98"/></marker></defs>
+    <g class="n soft"><rect x="0" y="24" width="210" height="84" rx="10"/><text x="105" y="60" class="t">Request</text><text x="105" y="84" class="s">text · address · time</text></g>
+    <g class="n acc"><rect x="330" y="24" width="300" height="84" rx="10"/><text x="480" y="60" class="t">Agent loop</text><text x="480" y="84" class="s">Opus 5.5 · ≤ 12 turns · 90 s budget</text></g>
+    <g class="n"><rect x="330" y="150" width="300" height="72" rx="10"/><text x="480" y="182" class="t">7 tools</text><text x="480" y="204" class="s">search · ETA · cart</text></g>
+    <g class="n gate"><rect x="880" y="24" width="272" height="84" rx="10"/><text x="1016" y="60" class="t">Cart or question</text><text x="1016" y="84" class="s">only via 2 finishing tools</text></g>
+    <line x1="214" y1="66" x2="324" y2="66" class="e" marker-end="url(#ah3)"/>
+    <line x1="634" y1="66" x2="874" y2="66" class="e" marker-end="url(#ah3)"/>
+    <text x="754" y="54" class="s">submit or ask</text>
+    <line x1="480" y1="112" x2="480" y2="146" class="e" marker-start="url(#ah3)" marker-end="url(#ah3)"/>
+    <text x="500" y="134" class="s" style="text-anchor:start">calls · results</text>
+  </svg>
+  <div class="cols3">
+    <div class="card"><h3>Grounding</h3><p>The tool session records every item it returns. Any cart item the agent never saw fails the check.</p></div>
+    <div class="card"><h3>Cost visibility</h3><p>One wrapper makes every API call and logs tokens, cache reads, $ and latency. Spend is counted even when a case errors.</p></div>
+    <div class="card"><h3>Reversible choices</h3><p>Model, effort, turns and budget are env vars, so swapping models needs no code change.</p></div>
+  </div>
+  <div class="foot"><span>Architecture</span><span>3</span></div>
+  <div class="notes">Why not multi-agent: baseline errors showed no context overload, so splitting would add cost and latency with nothing to fix. Why terminal tools: the agent can't "end by talking", and the outcome is always explicit. That came straight out of a review finding (slide 8).</div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="kicker">How I evaluated</div>
+  <h2>Eval first: 40 cases, and a harness proven before any number</h2>
+  <div class="cols">
+    <div>
+      <table>
+        <tr><th>Bucket</th><th class="num">n</th><th>Right answer</th><th>Tests</th></tr>
+        <tr><td>typical</td><td class="num">14</td><td>cart</td><td class="small">the 15 given examples</td></tr>
+        <tr><td>tight</td><td class="num">10</td><td>cart</td><td class="small">$0.02 budget slack, deadline at cutoff, out-of-stock trap, nut trap</td></tr>
+        <tr><td>impossible</td><td class="num">8</td><td>question</td><td class="small">no store fast enough, diet impossible, budget too low</td></tr>
+        <tr><td>ambiguous</td><td class="num">8</td><td>question</td><td class="small">no headcount, conflicts (vegan + chicken)</td></tr>
+      </table>
+      <p class="small muted">An exact min-cost solver proves every "cart" label is satisfiable and every "impossible" label isn't.</p>
+    </div>
+    <div>
+      <h3>Harness self-tests</h3>
+      <table>
+        <tr><th>Fake agent</th><th class="num">Score</th><th>Proves</th></tr>
+        <tr><td>cheats with labels</td><td class="num">100%</td><td class="small">labels and validator agree</td></tr>
+        <tr><td>always asks</td><td class="num">40%</td><td class="small">refusing isn't rewarded beyond its share</td></tr>
+        <tr><td>hallucinates item</td><td class="num">0%</td><td class="small">grounding check fires</td></tr>
+        <tr><td>keyword rules</td><td class="num">45%</td><td class="small">the floor to beat</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>Evaluation</span><span>4</span></div>
+  <div class="notes">This is the slide I'd defend hardest. "Always ask" scoring 40% is why I always show buckets, not just the total. Known gap: the validator checks validity, not taste, and it doesn't grade the facts inside questions (see slide 7).</div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="kicker">Results</div>
+  <h2>One prompt line took the agent from 85.0% to 97.5%</h2>
+  <table>
+    <tr><th>Run</th><th class="num">Valid</th><th class="num">Typical</th><th class="num">Tight</th><th class="num">Imposs.</th><th class="num">Ambig.</th><th class="num">$/task</th><th class="num">Calls</th><th class="num">p95 (s)</th></tr>
+    <tr><td>Keyword-rule floor</td><td class="num">45.0%</td><td class="num">43</td><td class="num">50</td><td class="num">12</td><td class="num">75</td><td class="num">$0</td><td class="num">0</td><td class="num">–</td></tr>
+    <tr><td>Baseline (Opus 5.5)</td><td class="num">85.0%</td><td class="num">100</td><td class="num">70</td><td class="num">62</td><td class="num">100</td><td class="num">$0.057</td><td class="num">4.1</td><td class="num">16.1</td></tr>
+    <tr class="hl"><td>Iter 1: + meal definition</td><td class="num">97.5%</td><td class="num">100</td><td class="num">90</td><td class="num">100</td><td class="num">100</td><td class="num">$0.049</td><td class="num">3.7</td><td class="num">11.6</td></tr>
+  </table>
+  <div class="cols" style="margin-top:22px">
+    <div class="card"><h3 class="good">What I'd stand behind</h3><p>5 cases fixed, 0 broken, all of them the failure mode I predicted. No extra questions on cart cases, so this isn't "ask more to score more."</p></div>
+    <div class="card"><h3 class="warn">What I wouldn't claim yet</h3><p>Each version ran once (n=40). A sign test gives p≈0.06. The cost and latency drop comes mostly from fewer calls on impossible cases and a different day, so it isn't robust. The 3-trial confirmation costs ~$7.</p></div>
+  </div>
+  <div class="foot"><span>Results · cache reads ~67–70% of input tokens</span><span>5</span></div>
+  <div class="notes">Say the caveat before they ask. One run was invalidated: the Mac slept mid-run, causing 36 connection errors. The harness now marks any run with >10% infrastructure errors INVALID, because infra failures aren't agent failures.</div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="kicker">Error analysis → the one change</div>
+  <h2>One root cause behind all 6 baseline failures</h2>
+  <table>
+    <tr><th style="width:30%">Request</th><th style="width:35%">Baseline</th><th>Iteration 1</th></tr>
+    <tr><td>Vegan, nut-free dinner for 4, under $10</td><td class="bad">spaghetti + marinara + spinach</td><td class="good">veggie burgers 4-pack + bananas ($9.98)</td></tr>
+    <tr><td>Vegan dinner for 4 in the next 25 min</td><td class="bad">pasta, salad, brownies from Corner Market: quietly changed the request</td><td class="good">asks: only Corner Market is fast enough and it has no vegan mains; wait 45 min or have sides?</td></tr>
+    <tr><td>From Corner Market: GF vegan dinner for 2</td><td class="bad">GF pasta + salad + fruit cups</td><td class="good">asks: no vegan + GF mains there; use another store?</td></tr>
+    <tr><td>Party for 20, drinks + dessert, &lt;$50</td><td class="bad">chips, cookies, drinks</td><td class="warn">same. "Party" isn't defined, so I'm asking you, not tuning to the label</td></tr>
+  </table>
+  <p class="small muted" style="margin-top:16px">The fix was one sentence taken from my written design assumption. I didn't add the <code>check_cart</code> tool from my plan: exposing the validator's rules would be teaching to the test.</p>
+  <div class="foot"><span>Error analysis</span><span>6</span></div>
+  <div class="notes">The scary failure is row 2: the customer asked for a vegan dinner, and the baseline sent pasta ingredients without saying so. In product terms that's worse than a refusal. Mention that the prompt line partly mirrors the validator ("category main"), and that I'd test breakfast, "taco ingredients" and "groceries for the week" next, where this line could misfire.</div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="kicker">Key decisions &amp; tradeoffs</div>
+  <h2>Chose X over Y because…, and when I'd revisit</h2>
+  <table class="small">
+    <tr><th style="width:24%">Chose</th><th style="width:22%">Over</th><th style="width:30%">Because</th><th>Revisit if</th></tr>
+    <tr><td>Single agent</td><td>Router + specialists</td><td>No context overload seen; fewer calls</td><td>Grocery and restaurant tools diverge</td></tr>
+    <tr><td>Deterministic validator</td><td>LLM judge</td><td>Free, exact, no judge variance</td><td>Grading taste: add a calibrated judge</td></tr>
+    <tr><td>Explicit end tools + one nudge</td><td>Infer the outcome from text</td><td>Inference could pass 16/40 vacuously</td><td>Never</td></tr>
+    <tr><td>Opus 5.5, medium effort, prompt caching</td><td>Cheaper model first</td><td>Correctness first; ~$0.05/task</td><td>A cheaper sweep matches the score</td></tr>
+    <tr><td>Ask on impossible requests</td><td>Best-effort substitute</td><td>Silent substitution breaks trust</td><td>A/B favours "closest cart + why"</td></tr>
+  </table>
+  <p class="small" style="margin-top:14px"><span class="warn">Gap I found:</span> a passing question quoted a wrong price ($18 vs $11.99); question text isn't graded.</p>
+  <div class="foot"><span>Tradeoffs</span><span>7</span></div>
+  <div class="notes">Pick 2–3 of these to talk through; don't read the table. The wrong-fact example is a good honest moment: it passed my metric and is still wrong. The fix is a grounding check on every number and store claim in the question, verified against the tool results from that turn.</div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="kicker">How I worked</div>
+  <h2>One agent built it; another tried to break it</h2>
+  <div class="cols">
+    <div>
+      <h3>Before the first paid call, review found 3 bugs</h3>
+      <ul class="small">
+        <li><b>Vacuous passes:</b> "ended without a question" was scored as a question, which could inflate 16/40</li>
+        <li><b>Dropped work:</b> items added in the same turn as submit were lost</li>
+        <li><b>Invisible spend:</b> calls kept running after a harness timeout, uncounted</li>
+      </ul>
+      <p class="small">Plus one prompt line that copied the validator's rules: removed.</p>
+    </div>
+    <div>
+      <h3>Guardrails on the process</h3>
+      <ul class="small">
+        <li>One change per run, logged as <i>change → result → keep/revert → why</i></li>
+        <li>Never edit the cases or validator to move a number. The scoring files are unchanged since the first commit.</li>
+        <li>Smoke test 3 cases ($0.18) before the full run ($2.28)</li>
+        <li>Total spend so far: <b>~$5</b></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Process</span><span>8</span></div>
+  <div class="notes">This maps to what the lab published about its own code reviewer: a scout plus a "disprove-it" pass. Keep it short; it's evidence of judgment, not the main story.</div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="kicker">System design · production</div>
+  <h2>Cheap where it can be, deterministic where it must be</h2>
+  <svg class="arch" viewBox="0 0 1136 372" role="img" aria-label="Production architecture">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#8a8f98"/>
+      </marker>
+    </defs>
+
+    <!-- online path -->
+    <text x="0" y="14" class="lane">ONLINE PATH</text>
+    <g class="n soft"><rect x="0" y="28" width="176" height="72" rx="10"/><text x="88" y="59" class="t">App</text><text x="88" y="81" class="s">streams progress</text></g>
+    <g class="n"><rect x="240" y="28" width="176" height="72" rx="10"/><text x="328" y="59" class="t">Gateway</text><text x="328" y="81" class="s">auth · sessions</text></g>
+    <g class="n acc"><rect x="480" y="28" width="176" height="72" rx="10"/><text x="568" y="59" class="t">Agent runtime</text><text x="568" y="81" class="s">one agent · budgets</text></g>
+    <g class="n gate"><rect x="720" y="28" width="176" height="72" rx="10"/><text x="808" y="59" class="t">Guardrail gate</text><text x="808" y="81" class="s">validator + fact check</text></g>
+    <g class="n soft"><rect x="960" y="28" width="176" height="72" rx="10"/><text x="1048" y="59" class="t">Confirm</text><text x="1048" y="81" class="s">customer approves</text></g>
+    <line x1="180" y1="64" x2="234" y2="64" class="e" marker-end="url(#ah)"/>
+    <line x1="420" y1="64" x2="474" y2="64" class="e" marker-end="url(#ah)"/>
+    <line x1="660" y1="64" x2="714" y2="64" class="e" marker-end="url(#ah)"/>
+    <line x1="900" y1="64" x2="954" y2="64" class="e" marker-end="url(#ah)"/>
+
+    <!-- agent's dependencies -->
+    <g class="n"><rect x="316" y="166" width="224" height="72" rx="10"/><text x="428" y="197" class="t">Model router</text><text x="428" y="219" class="s">small finds, large decides</text></g>
+    <g class="n"><rect x="596" y="166" width="224" height="72" rx="10"/><text x="708" y="197" class="t">Tools (MCP)</text><text x="708" y="219" class="s">search · stock · ETA · cart</text></g>
+    <path d="M540,104 L460,160" class="e" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path d="M596,104 L676,160" class="e" marker-start="url(#ah)" marker-end="url(#ah)"/>
+
+    <!-- offline loop -->
+        <rect x="0" y="296" width="1136" height="58" rx="10" class="band"/>
+    <text x="20" y="330" class="lane">OFFLINE LOOP</text>
+    <text x="568" y="331" class="loop">traces  →  eval set  →  shadow  →  A/B  →  online metrics</text>
+    <path d="M1048,104 L1048,290" class="e dash" marker-end="url(#ah)"/>
+    <path d="M90,292 L90,202 L308,202" class="e dash" marker-end="url(#ah)"/>
+    <text x="1036" y="200" class="s" style="text-anchor:end">outcomes</text>
+    <text x="199" y="188" class="s" style="text-anchor:middle">better prompts, models</text>
+
+    <!-- tradeoff badges -->
+    <g class="badge"><circle cx="890" cy="30" r="14"/><text x="890" y="35">1</text></g>
+    <g class="badge"><circle cx="534" cy="168" r="14"/><text x="534" y="173">2</text></g>
+    <g class="badge"><circle cx="814" cy="168" r="14"/><text x="814" y="173">3</text></g>
+    <g class="badge"><circle cx="650" cy="30" r="14"/><text x="650" y="35">4</text></g>
+  </svg>
+  <div class="tradeoffs">
+    <div><b class="bn">1</b><span><b>Code gates every cart</b><em>costs rule upkeep</em></span></div>
+    <div><b class="bn">2</b><span><b>Route by difficulty</b><em>cheaper, small quality risk</em></span></div>
+    <div><b class="bn">3</b><span><b>Re-check at submit</b><em>one extra call</em></span></div>
+    <div><b class="bn">4</b><span><b>Ask when impossible</b><em>trust over conversion</em></span></div>
+  </div>
+  <div class="foot"><span>System design</span><span>9</span></div>
+  <div class="notes">Walk the top row left to right in 20 seconds, then spend the time on the four numbered tradeoffs.
+(1) The LLM proposes, code decides: nothing reaches the customer without passing the same validator I evaluate with, so offline and online share one definition of "valid". Cost: rules to maintain as policy changes.
+(2) Search is the token hog, so give it to a small model and keep the large model for the final cart and questions. Revisit when the eval sweep shows equal score at lower cost.
+(3) Stock and price can change between search and submit, so re-check at submit. One extra service call per order. Revisit if the inventory feed is real-time.
+(4) On impossible requests, ask with the reason instead of quietly substituting. Costs some conversion; an A/B on checkout vs. edit/cancel rate settles it.
+Cart edits skip the LLM: deterministic actions on a versioned cart. Caching covers ~70% of input tokens today. ~9 s median, so stream progress and show the cart early.</div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="kicker">Next, ranked by value per hour</div>
+  <h2>What I'd do with another day</h2>
+  <table>
+    <tr><th>#</th><th>Next step</th><th>Why</th><th class="num">Cost</th></tr>
+    <tr><td>1</td><td>3-trial confirmation of baseline vs iter 1</td><td>Turns "suggestive" into a claim</td><td class="num">~$7</td></tr>
+    <tr><td>2</td><td>Grade facts inside clarifying questions</td><td>Passing questions can still be wrong</td><td class="num">code only</td></tr>
+    <tr><td>3</td><td>New cases: breakfast, taco ingredients, weekly groceries</td><td>Where the meal line could misfire</td><td class="num">~$1</td></tr>
+    <tr><td>4</td><td>Model and effort sweep (Sonnet 5.5, Haiku 5.5, low effort)</td><td>Same score for less money?</td><td class="num">~$5</td></tr>
+    <tr><td>5</td><td>Calibrated LLM judge for cart quality</td><td>Validity ≠ a cart people want</td><td class="num">~$3 + labels</td></tr>
+  </table>
+  <div class="foot"><span>Next steps</span><span>10</span></div>
+  <div class="notes">Rank by value per hour, and say the cost out loud: it shows you know what a claim is worth. Item 1 is the honest gap from slide 5.</div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="kicker">Open design decisions</div>
+  <h2>Three calls I'd like your judgment on</h2>
+  <div class="cols3">
+    <div class="card"><h3>What counts as a meal?</h3>
+      <p><b>Strict</b> (main dishes only): fewer "pasta for dinner" surprises, but misses parties and snack-style requests. <b>Lenient</b> (any food that feeds everyone): more coverage, more silent reinterpretation.</p>
+      <p class="muted">Decides: validator rules and labels, e.g. "party for 20"</p></div>
+    <div class="card"><h3>Ask, or best-effort cart?</h3>
+      <p><b>Ask</b>: protects trust, costs a turn and some conversion. <b>Closest cart + stated assumptions</b>: faster, but the customer must catch the change.</p>
+      <p class="muted">Decide by A/B: checkout rate vs. edit / cancel rate</p></div>
+    <div class="card"><h3>How is "good" judged?</h3>
+      <p><b>Code validator</b>: exact and free, but blind to taste and to facts in questions. <b>Calibrated LLM judge</b> on top: catches quality, adds cost and variance.</p>
+      <p class="muted">Decides: what ships behind the guardrail gate</p></div>
+  </div>
+  <div class="foot"><span>Open decisions</span><span>11</span></div>
+  <div class="notes">End on the three open decisions and hand them over: "Here's where I'd want your product judgment." Each is a real tradeoff with a way to decide it, not a gap I forgot. That turns Q&amp;A into a design conversation. If short on time, skip slide 8.</div>
+</section>
+
+</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const notes = slides.map(s => s.querySelector('.notes'));
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function fit() {
+    const s = Math.min(window.innerWidth / 1320, window.innerHeight / 760);
+    slides.forEach(el => el.style.transform = `scale(${Math.min(s, 1.4)})`);
+  }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    notes.forEach((nt, k) => nt && nt.classList.toggle('current', k === i));
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(i + 1);
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) show(i - 1);
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') document.body.classList.toggle('show-notes');
+    else if (e.key.toLowerCase() === 'p') window.print();
+  });
+  document.getElementById('deck').addEventListener('click', e => show(e.clientX > window.innerWidth / 2 ? i + 1 : i - 1));
+  window.addEventListener("resize", fit);
+  window.addEventListener("hashchange", () => show((parseInt(location.hash.slice(1)) || 1) - 1));
+  fit(); show(i);
+</script>
+</body>
+</html>
