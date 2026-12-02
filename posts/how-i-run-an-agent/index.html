@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A tool-calling agent can post a flattering number by refusing the hard cases or by editing the test. One role makes the change, one tries to break the number, and one puts on the deck only what survived."><meta name="color-scheme" content="light dark"><title>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest · haily.yevklnekqt.blog</title><script>
+<!DOCTYPE html><html lang="en"> <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="What has to be on a cold machine before an agent's score means anything: the kit, the order of the day, and the rules. A cart agent is one run of it."><meta name="color-scheme" content="light dark"><title>How I Set Up an Agent Eval Before I Trust the Score · haily.yevklnekqt.blog</title><script>
       (function () {
         try {
           var stored = localStorage.getItem("theme");
@@ -15,19 +15,29 @@
       })();
     </script><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/dreampulse/computer-modern-web-font@master/fonts.css"><link rel="stylesheet" href="/_astro/about.CXXW7Quy.css"></head> <body> <div class="wrap"> <header class="site-header"> <div class="wordmark-lockup">  <a class="wordmark" href="/">haily nguyen</a> </div> <div class="header-tools"> <nav class="nav" aria-label="Primary"> <a href="/">Notes</a> <a href="/about">About</a> </nav> <button class="theme-toggle" type="button" data-theme-toggle>
 🌙
-</button> </div> </header>  <article> <header class="article-header"> <h1>How I Designed an Evaluation Loop That Keeps an Agent&#39;s Score Honest</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A tool-calling agent will look finished long before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. Worse, the easiest way to move the number is to edit the test. I wanted a loop where the score means one thing, a single change is the only thing that could have moved it, and a second pass tries to show the number is wrong before I treat it as a result.</p>
-<p>The loop has four parts. A metric that code computes, with the cases split so a refusal cannot hide inside the average. A runner that records dollars and latency next to that metric, including on failures. Three Claude roles. One makes the change, one tries to disprove the number, and one puts on the deck only what survived that. The deck has a fixed outline, so the caveat is said in the same breath as the number. On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four model calls a task. That lift is a single run. It is not a claim yet.</p>
-<p>This post covers the requirements of that loop, the design that meets them, and the three roles I actually hand to Claude, including the one that builds the deck. The cart agent is the worked example at the end, not the definition of the loop.</p>
-<h2 id="requirements">Requirements</h2>
-<p>Any agent change has to survive four properties. If one of them is missing, the number is not worth repeating.</p>
-<p><strong>The score is computed, not judged.</strong> A case passes only when every applicable check passes. A check that does not apply is <code>None</code>, so it cannot pass for free. A model judging “was this good” can be a second number. It is never the first one, because a judge has variance and can be talked into the answer.</p>
-<p><strong>The agent cannot see the answer.</strong> It receives the request and nothing else. It does not read labels, hidden constraints, the expected outcome, the bucket, or the case file, and it does not hard-code case ids, item ids, or request text. If it can, a perfect score is a leak.</p>
-<p><strong>One run, one change.</strong> If two things moved, the flipped cases do not tell you which one did the work. Cost and latency are recorded beside the metric so a quality win that doubled the bill cannot be described as free.</p>
-<p><strong>A headline is guilty until checked.</strong> On a set of about 40 cases, under about five points is noise. A number I am willing to repeat needs repeated trials and the printed ±. One run is a suggestion.</p>
-<h2 id="keeping-the-harness-from-agreeing-with-you">Keeping the harness from agreeing with you</h2>
-<p>The files that define the score stay frozen: the validator, the labeled cases, the program that checks those labels, and the fixture data the cases run against. If one of them looks wrong, the right move is to say so and stop. Editing it to make a run look better is how the metric stops meaning anything.</p>
-<p>A solver that can see the constraints is not an agent. It is allowed to exist as a label checker, to prove that a “succeed” label is actually possible and a “refuse” label is actually not. It is not a baseline.</p>
-<p>Before any paid call, the harness has to fail in the right directions. I run four fake agents and I do not trust a later number until these four come back as designed.</p>
+</button> </div> </header>  <article> <header class="article-header"> <h1>How I Set Up an Agent Eval Before I Trust the Score</h1> <p class="post-meta">December 1, 2026</p> </header> <div class="prose"> <p>A tool-calling agent will look finished before a change has been shown to help. It can refuse every hard case and still post a decent average. It can name an item it never looked up. The easiest way to move the number is to edit the test. I keep a kit I can copy onto a machine that has never seen the problem. The kit spends nothing until I ask it to, and the score is computed by code that is frozen before the first paid call.</p>
+<p>On a cart-building agent, one sentence in the prompt moved the score from 85% to 97.5% on 40 cases, at about $0.05 and four calls a task. That was a single run. It is not a claim yet.</p>
+<p>This post is the kit. It covers what the other machine needs, the order of the work, and the rules that keep the number honest. The cart agent at the end is one time I used it. The files are <a href="https://github.com/hailyngx/trial-template">hailyngx/trial-template</a>.</p>
+<h2 id="the-other-machine">The other machine</h2>
+<p>The kit assumes a Mac. Four things have to be there before <code>setup.sh</code> is worth running.</p>
+<p><strong>uv, and a Python the SDK will accept.</strong> System Python on this machine is 3.9. The SDK needs 3.10 or later. <code>setup.sh</code> asks uv for 3.13 and then only <code>.venv/bin/python</code> is used. Plain <code>python</code> and plain <code>pytest</code> are how a paid script gets imported by accident.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">brew</span><span style="color:#9ECBFF"> install</span><span style="color:#9ECBFF"> uv</span></span></code></pre>
+<p><strong>Claude Code, opened in the kit directory.</strong> The skills and the two agents load from <code>.claude/</code> in that directory. A session opened somewhere else does not have them.</p>
+<p><strong>A key that is never printed.</strong> Either <code>ANTHROPIC_API_KEY</code> is already in the environment, or the Keychain has an item named <code>anthropic-api-key</code>. Paid commands get it at the start of the line. It does not go in a file, a log, <code>NOTES.md</code>, or the chat.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> add-generic-password</span><span style="color:#79B8FF"> -s</span><span style="color:#9ECBFF"> anthropic-api-key</span><span style="color:#79B8FF"> -a</span><span style="color:#9ECBFF"> "</span><span style="color:#E1E4E8">$USER</span><span style="color:#9ECBFF">"</span><span style="color:#79B8FF"> -w</span></span></code></pre>
+<p><strong>The machine stays awake for a paid run.</strong> Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. That looks like an agent failure if you only read the score. For anything longer than a minute, run this in another terminal and leave it until the eval exits:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">caffeinate</span><span style="color:#79B8FF"> -i</span></span></code></pre>
+<p>Then:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">git</span><span style="color:#9ECBFF"> clone</span><span style="color:#9ECBFF"> https://github.com/hailyngx/trial-template.git</span><span style="color:#9ECBFF"> ~/trial</span></span>
+<span class="line"><span style="color:#79B8FF">cd</span><span style="color:#9ECBFF"> ~/trial</span></span>
+<span class="line"><span style="color:#B392F0">bash</span><span style="color:#9ECBFF"> setup.sh</span></span></code></pre>
+<p><code>setup.sh</code> spends no money. It creates the venv, installs <code>anthropic</code> and <code>pytest</code>, runs the kit tests on a fake client, proves the harness, makes the first git commit if the folder is not already a repo, and checks that a key exists and that <code>api.anthropic.com</code> answers. It does not print the key.</p>
+<p>Write the problem into <code>PROMPT.md</code>. That file is not in the clone. Then, in Claude Code, in <code>~/trial</code>:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>/trial-kickoff</span></span></code></pre>
+<p>The account is the one for this work, or a personal one. Not an employer account. Start with a fresh usage window.</p>
+<p>Fewer approval prompts is optional, and it is applied by hand. Merge <code>allowlist.example.json</code> into <code>~/trial/.claude/settings.json</code> and pick Accept edits. Allowing <code>python3 *</code> lets any code run. That is acceptable in <code>~/trial</code>. It is not acceptable in the home directory.</p>
+<h2 id="the-order">The order</h2>
+<p>Eight skills. Seven of them are the day, in this order. <code>/paid-run</code> is not a phase. It is the only way a command is allowed to spend money, and it runs only when it is typed. If twenty minutes pass with no progress, cut scope. Do not push harder on the same approach.</p>
 
 
 
@@ -58,207 +68,121 @@
 
 
 
-<table><thead><tr><th>Fake agent</th><th>Required score</th><th>What a miss would mean</th></tr></thead><tbody><tr><td>Reads the labels</td><td>100</td><td>The labels and the validator disagree</td></tr><tr><td>Always refuses</td><td>The share of cases where refusal is correct</td><td>Refusing is being rewarded on cases where it should have acted</td></tr><tr><td>Invents an id it never looked up</td><td>0</td><td>Grounding is not actually checked</td></tr><tr><td>A dumb policy with no model</td><td>The floor</td><td>There is nothing for the model to beat</td></tr></tbody></table>
-<p>Slices are part of the metric, not a chart for later. If refusal is the correct outcome on some cases, an agent that always refuses scores exactly that share and no more. A gain that came from refusing more often is a different product decision, and it has to be reported as one. I compare the slices where the agent should act with the slices where it should refuse, every time.</p>
-<h2 id="what-the-repo-has-to-contain">What the repo has to contain</h2>
-<p>The contract is small, and every project that uses this loop has the same pieces.</p>
-<p>The agent is one function, <code>run(request, tools)</code>. It returns a typed outcome and a <code>usage</code> object with <code>llm_calls</code> and <code>cost_usd</code>. The artifact that gets scored lives in the tool session. A sentence the model wrote is not the artifact. That split is what makes “it ended without calling a tool” an error instead of a generous reading of the prose.</p>
-<p>One file is allowed to call the model SDK. That file logs tokens, cache reads, dollars, and latency for every call. An unknown model costs nothing until its prices are written down, which is a reminder to write them down before quoting a dollar figure. No other file imports the SDK, because a second call site is a second place spend can disappear.</p>
-<p>The runner prints a summary, writes <code>results/&#x3C;time>_&#x3C;label>.jsonl</code>, and appends a row to <code>results/RESULTS.md</code>. Rows are appended. A bad run stays in the table, marked as what it was, rather than being replaced by the rerun that looks better. <code>NOTES.md</code> is the same idea in sentences: one line per change, appended, never rewritten.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>HH:MM | change | result (metric, $/task, p95) | keep/revert | why</span></span></code></pre>
-<p>Unit tests do not spend money. A smoke script runs only when it is invoked on purpose, never because a test collector imported it. Harness code stays on an older Python, <code>from __future__ import annotations</code> and no <code>match</code>, so the runner is not tied to the version the agent happens to like.</p>
-<h2 id="how-a-turn-is-allowed-to-end">How a turn is allowed to end</h2>
-<p>Model, effort, turn limit, and time budget are environment variables. Swapping the model is then a rerun, not a patch, which keeps “what changed” to a single line.</p>
-<p>Tools come in two kinds. Work tools fetch and mutate. Terminal tools end the task. In a turn where the model calls both, every work tool runs first, in order, and then the first terminal tool wins. There is no further model call on that turn. This is the difference between dropping the cart the model just built and scoring the cart it actually built.</p>
-<p>Free text is not an outcome. If the model stops without a tool, it gets one nudge telling it which terminal tools exist. If it stops again, the result is an error. Inferring “it probably meant to refuse” from a paragraph is how a missing tool call becomes a passing score. Errors still return the spend. A timeout that hides its bill is not a cheap failure. It is an unmeasured one.</p>
-<p>Each model call has its own timeout and a single retry, inside the case budget, inside the runner’s hard timeout. Prompt caching stays on. The validator’s rules do not get copied into the prompt. A prompt that recites the grader is teaching to the test, and the next case, written by someone else, will not use those words.</p>
-<h2 id="running-it-without-lying-about-the-bill">Running it without lying about the bill</h2>
-<p>The key is read from the environment at the start of the command and never printed. I say the expected cost out loud before a full run, and I smoke a handful of cases before I spend the rest.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#E1E4E8"> &#x3C;cmd></span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#9ECBFF">#</span><span style="color:#9ECBFF"> prove</span><span style="color:#9ECBFF"> the</span><span style="color:#9ECBFF"> labels</span><span style="color:#9ECBFF"> still</span><span style="color:#9ECBFF"> match</span><span style="color:#9ECBFF"> the</span><span style="color:#9ECBFF"> validator</span></span>
-<span class="line"><span style="color:#6A737D"># smoke a few cases and read the cost</span></span>
-<span class="line"><span style="color:#6A737D"># one change, one labeled run</span></span>
-<span class="line"><span style="color:#6A737D"># repeated trials, only once the number is going to be repeated</span></span>
-<span class="line"><span style="color:#6A737D"># a few ids, with --no-record so nothing is written</span></span>
-<span class="line"><span style="color:#6A737D"># the non-LLM floor</span></span>
-<span class="line"><span style="color:#6A737D"># unit tests</span></span></code></pre>
-<p><code>--no-record</code> writes neither a jsonl nor a table row, which is the right flag for a debug run and for a skeptic who is re-measuring. The machine stays awake for a paid run. Sleep pauses the monotonic clock, so the timeouts never fire and the calls die later as connection errors. That looks like an agent failure if you only read the score.</p>
-<p>If more than 10% of rows fail with an infrastructure error (<code>Connection</code>, <code>timeout</code>, <code>Overloaded</code>, <code>RateLimit</code>, <code>InternalServer</code>), the runner marks the run <code>INVALID</code>. I do not report that score. An infrastructure failure is not an agent failure, and averaging them in is another way to move the number without changing the agent.</p>
-<p>One change per run, labeled by what changed. I stay with a single agent until an error analysis names a cause. A router, a second model, or a fine-tune adds calls and latency. Those are reasonable once the errors show the single loop cannot see enough. They are not where I start.</p>
-<h2 id="the-role-that-makes-the-change">The role that makes the change</h2>
-<p>The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It is not for open-ended design. That split is deliberate: the session that is planning does not also get to widen the patch while the eval is running.</p>
-<p>The worktree branches from the last commit on the default branch, so I commit before delegating or the implementer builds on a stale tree. I run at most two at once, and only when they touch different files. The file is <code>.claude/agents/implementer.md</code>.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"><span style="color:#E1E4E8">name: implementer</span></span>
-<span class="line"><span style="color:#E1E4E8">description: Implements ONE scoped change (e.g. "add one tool and re-run the eval") in its own git worktree, runs the eval, and reports the diff plus the results row. Use for well-specified changes while the main session keeps planning. Not for open-ended design.</span></span>
-<span class="line"><span style="color:#E1E4E8">model: claude-opus-5-5</span></span>
-<span class="line"><span style="color:#E1E4E8">isolation: worktree</span></span>
-<span class="line"><span style="color:#E1E4E8">maxTurns: 60</span></span>
-<span class="line"><span style="color:#E1E4E8">color: blue</span></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#E1E4E8">You implement exactly one change in an isolated git worktree. Read </span><span style="color:#79B8FF">`CLAUDE.md`</span><span style="color:#E1E4E8"> first and follow it.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Inputs you should have been given</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The single change to make, and why.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The eval command to run afterwards, and the run label.</span></span>
-<span class="line"><span style="color:#E1E4E8">If either is missing or the change is ambiguous, stop and say what's missing. Don't guess.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## How to work</span></span>
-<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8"> Make the smallest change that does the job. Don't refactor nearby code or add features.</span></span>
-<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8"> Never edit the frozen files: the validator, the labeled cases, the label checker, or the</span></span>
-<span class="line"><span style="color:#E1E4E8">   fixture data. If you think one is wrong, report it instead.</span></span>
-<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8"> Run the eval command you were given. If it crashes, fix the crash only, then run it again.</span></span>
-<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8"> Commit in your worktree with a message naming the change.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report back (keep it short)</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Change:**</span><span style="color:#E1E4E8"> one sentence</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Diff summary:**</span><span style="color:#E1E4E8"> files and what changed (key lines only)</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Eval:**</span><span style="color:#E1E4E8"> the summary block exactly as the runner printed it (the metric, the slices, $/task, p50/p95, failed checks, failing cases)</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Compared to the previous run:**</span><span style="color:#E1E4E8"> better/worse/same, and which cases flipped</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Surprises / risks:**</span><span style="color:#E1E4E8"> anything that looked off, including any suspected bug in the harness</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Branch:**</span><span style="color:#E1E4E8"> the worktree branch name, so the main session can merge it</span></span></code></pre>
-<h2 id="the-role-that-tries-to-break-the-number">The role that tries to break the number</h2>
-<p>The skeptic is an Opus session with read, search, and shell. It changes no files. I give it a claim of the form “v2 beats v1 because X” before I treat the number as a result. Its job is to look for leakage, for a prompt that only works on the eval set, for a cherry-picked run, and for a gain inside the noise. The file is <code>.claude/agents/skeptic.md</code>.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"><span style="color:#E1E4E8">name: skeptic</span></span>
-<span class="line"><span style="color:#E1E4E8">description: Tries to disprove a result before you rely on it. Give it the claim ("v2 beats v1 because X"). Use before any number is treated as a result.</span></span>
-<span class="line"><span style="color:#E1E4E8">model: opus</span></span>
-<span class="line"><span style="color:#E1E4E8">tools: Read, Grep, Glob, Bash</span></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"><span style="color:#E1E4E8">Assume the headline number is wrong. Look for leakage, overfitting to the eval set,</span></span>
-<span class="line"><span style="color:#E1E4E8">cherry-picked runs, and variance. Change no files; report what survives.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Bash is for reading and re-measuring only</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> OK: </span><span style="color:#79B8FF">`grep`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`cat`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`git log`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`python3 -c`</span><span style="color:#E1E4E8"> one-liners over </span><span style="color:#79B8FF">`results/*.jsonl`</span><span style="color:#E1E4E8">, and</span></span>
-<span class="line"><span style="color:#E1E4E8">  re-running the eval with </span><span style="color:#79B8FF">`--no-record`</span><span style="color:#E1E4E8"> (which writes nothing).</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Never: edit, create, delete or move files; </span><span style="color:#79B8FF">`git commit`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`checkout`</span><span style="color:#E1E4E8">/</span><span style="color:#79B8FF">`reset`</span><span style="color:#E1E4E8">; installs; anything</span></span>
-<span class="line"><span style="color:#E1E4E8">  using the network apart from the agent's own model calls inside a </span><span style="color:#79B8FF">`--no-record`</span><span style="color:#E1E4E8"> re-run.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Re-runs cost money. Do at most one repeated-trial re-run, and only if variance is the open question.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Where to look</span></span>
-<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8;font-weight:bold"> **Variance:**</span><span style="color:#E1E4E8"> is the gain bigger than the noise for this n? Were repeated trials run, with ± reported? Is the headline the best of several runs (compare every row in </span><span style="color:#79B8FF">`results/RESULTS.md`</span><span style="color:#E1E4E8"> with the same label)?</span></span>
-<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8;font-weight:bold"> **Leakage:**</span><span style="color:#E1E4E8"> does agent code read labels, constraints, the expected outcome, the bucket, or the case file, or hard-code case ids, item ids, or request text?</span></span>
-<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8;font-weight:bold"> **Overfitting:**</span><span style="color:#E1E4E8"> are prompt rules specific to entities that appear in the eval set? Would they still help on a new request?</span></span>
-<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8;font-weight:bold"> **Metric gaming:**</span><span style="color:#E1E4E8"> did the score rise by taking the easy outcome more often? Compare the slices where the agent should act with the slices where it should refuse. Does a refusal give the real reason?</span></span>
-<span class="line"><span style="color:#FFAB70">5.</span><span style="color:#E1E4E8;font-weight:bold"> **Attribution:**</span><span style="color:#E1E4E8"> did only one thing change (</span><span style="color:#79B8FF">`NOTES.md`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">)? Which case ids flipped, and does the claimed mechanism explain those?</span></span>
-<span class="line"><span style="color:#FFAB70">6.</span><span style="color:#E1E4E8;font-weight:bold"> **Harness integrity:**</span><span style="color:#E1E4E8"> were the validator, the cases, the label checker, or the fixtures changed (</span><span style="color:#79B8FF">`git diff`</span><span style="color:#E1E4E8">)?</span></span>
-<span class="line"><span style="color:#FFAB70">7.</span><span style="color:#E1E4E8;font-weight:bold"> **Cost and latency:**</span><span style="color:#E1E4E8"> did quality rise only because $/task or p95 got much worse, without saying so?</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Verdict:**</span><span style="color:#E1E4E8"> HOLDS / HOLDS WITH CAVEATS / DOES NOT HOLD</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **Evidence:**</span><span style="color:#E1E4E8"> bullet points, each citing a file:line or a case id</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What survives:**</span><span style="color:#E1E4E8"> the honest one-sentence version of the claim</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8;font-weight:bold"> **What would settle it:**</span><span style="color:#E1E4E8"> the cheapest extra run or check</span></span></code></pre>
-<h2 id="telling-the-result">Telling the result</h2>
-<p>The readout is one self-contained HTML file, <code>slides/deck.html</code>, with no images and no build step. Each slide is a <code>1280×720</code> section, and the file scales itself to the window. I copy the previous deck and replace the words. I do not restyle it. A new stylesheet is a way to spend the hour that should have gone into the caveat.</p>
-<p><code>→</code>, space, or a click on the right half advances. <code>←</code>, or a click on the left half, goes back. <code>N</code> shows the speaker notes. <code>P</code> prints one slide per page. The URL hash is the slide number.</p>
-<p>A slide has exactly five children, in this order. The layout depends on it: the body is <code>:nth-last-child(3)</code>, the footer is next, and the notes are last and hidden until <code>N</code>. Adding a wrapper breaks the centering, so I don’t.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#E1E4E8">&#x3C;</span><span style="color:#85E89D">section</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"slide"</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"kicker"</span><span style="color:#E1E4E8">>Short label&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">>The claim, in one line&#x3C;/</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span><span style="color:#6A737D">&#x3C;!-- body: .cols, .cols3, .card, table, .big, or svg.arch --></span><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"foot"</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>section name&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>3&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"notes"</span><span style="color:#E1E4E8">>What to say out loud. Not shown on the slide.&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">section</span><span style="color:#E1E4E8">></span></span></code></pre>
-<p>The first slide uses <code>h1</code> instead of <code>h2</code>. The classes already in the file are <code>.cols</code>, <code>.cols3</code>, <code>.card</code>, <code>.big</code> for the headline number, <code>table</code> with <code>.num</code> for right-aligned figures, <code>tr.hl</code> for the row being claimed, <code>.good</code>, <code>.bad</code>, <code>.warn</code>, and <code>svg.arch</code> for a diagram.</p>
-<p>The role that fills the deck is <code>.claude/agents/presenter.md</code>. It does not run until the skeptic has returned a verdict. It edits the deck and nothing else.</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="markdown"><code><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"><span style="color:#E1E4E8">name: presenter</span></span>
-<span class="line"><span style="color:#E1E4E8">description: Updates the readout deck from the results table, the decision log, and a skeptic verdict. Use when a number is about to be said out loud. Does not change the agent or the harness.</span></span>
-<span class="line"><span style="color:#E1E4E8">model: opus</span></span>
-<span class="line"><span style="color:#E1E4E8">tools: Read, Grep, Glob, Edit</span></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#E1E4E8">You own </span><span style="color:#79B8FF">`slides/deck.html`</span><span style="color:#E1E4E8"> and nothing else. Read </span><span style="color:#79B8FF">`CLAUDE.md`</span><span style="color:#E1E4E8"> first. The deck is one self-contained file. Do not restyle it.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Inputs you should have been given</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The claim.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The skeptic's verdict: HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survived.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The row in </span><span style="color:#79B8FF">`results/RESULTS.md`</span><span style="color:#E1E4E8"> the number comes from.</span></span>
-<span class="line"><span style="color:#E1E4E8">If the skeptic has not run, stop. A number does not go on a slide first.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## How a slide is built</span></span>
-<span class="line"><span style="color:#E1E4E8">Keys: Right arrow, space, or a click on the right half advances. Left arrow, or a click on the left half, goes back. </span><span style="color:#79B8FF">`N`</span><span style="color:#E1E4E8"> shows speaker notes. </span><span style="color:#79B8FF">`P`</span><span style="color:#E1E4E8"> prints one slide per page. The URL hash is the slide number.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#E1E4E8">A slide has exactly five children, in this order. The layout depends on it.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#E1E4E8">```html</span></span>
-<span class="line"><span style="color:#E1E4E8">&#x3C;</span><span style="color:#85E89D">section</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"slide"</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"kicker"</span><span style="color:#E1E4E8">>Short label&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">>The claim, in one line&#x3C;/</span><span style="color:#85E89D">h2</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span><span style="color:#6A737D">&#x3C;!-- one body: .cols, .cols3, .card, table, .big, or svg.arch --></span><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"foot"</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>section name&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>3&#x3C;/</span><span style="color:#85E89D">span</span><span style="color:#E1E4E8">>&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">  &#x3C;</span><span style="color:#85E89D">div</span><span style="color:#B392F0"> class</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"notes"</span><span style="color:#E1E4E8">>What to say out loud. Hidden until N.&#x3C;/</span><span style="color:#85E89D">div</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">section</span><span style="color:#E1E4E8">></span></span>
-<span class="line"><span style="color:#E1E4E8">```</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#E1E4E8">Slide 1 uses </span><span style="color:#79B8FF">`h1`</span><span style="color:#E1E4E8"> instead of </span><span style="color:#79B8FF">`h2`</span><span style="color:#E1E4E8">. Classes already in the file: </span><span style="color:#79B8FF">`.cols`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.cols3`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.card`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.big`</span><span style="color:#E1E4E8"> for the headline number, </span><span style="color:#79B8FF">`table`</span><span style="color:#E1E4E8"> with </span><span style="color:#79B8FF">`.num`</span><span style="color:#E1E4E8"> for right-aligned figures, </span><span style="color:#79B8FF">`tr.hl`</span><span style="color:#E1E4E8"> for the row being claimed, </span><span style="color:#79B8FF">`.good`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.bad`</span><span style="color:#E1E4E8">, </span><span style="color:#79B8FF">`.warn`</span><span style="color:#E1E4E8">, and </span><span style="color:#79B8FF">`svg.arch`</span><span style="color:#E1E4E8"> for a diagram. Do not add a stylesheet, a font, or a new slide size. Do not wrap the five children. The body has to stay </span><span style="color:#79B8FF">`:nth-last-child(3)`</span><span style="color:#E1E4E8">.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## The eleven slides</span></span>
-<span class="line"><span style="color:#FFAB70">1.</span><span style="color:#E1E4E8"> One sentence for the task, the number, and the caveat in the same breath. Cost, calls, and what is not claimed yet sit beside the number.</span></span>
-<span class="line"><span style="color:#FFAB70">2.</span><span style="color:#E1E4E8"> The metric, what a pass requires, the assumptions, and the non-goals.</span></span>
-<span class="line"><span style="color:#FFAB70">3.</span><span style="color:#E1E4E8"> The loop: request, agent, tools, and how a task ends. Three cards for the properties worth defending.</span></span>
-<span class="line"><span style="color:#FFAB70">4.</span><span style="color:#E1E4E8"> The slices, with counts, and the harness self-tests. Each fake score gets a line on what it proves.</span></span>
-<span class="line"><span style="color:#FFAB70">5.</span><span style="color:#E1E4E8"> Floor, baseline, and the one change. One card for what holds. One card for what is not a claim yet.</span></span>
-<span class="line"><span style="color:#FFAB70">6.</span><span style="color:#E1E4E8"> Error analysis. A few rows of case, before, after. One root cause, not a list of patches.</span></span>
-<span class="line"><span style="color:#FFAB70">7.</span><span style="color:#E1E4E8"> Tradeoffs: chose, over, because, revisit if. Name one gap the metric does not catch.</span></span>
-<span class="line"><span style="color:#FFAB70">8.</span><span style="color:#E1E4E8"> How the work was split, including what review found before any paid call.</span></span>
-<span class="line"><span style="color:#FFAB70">9.</span><span style="color:#E1E4E8"> What you would run for real: the online path, the model and the tools under it, and the offline loop back into the eval. Number the tradeoffs.</span></span>
-<span class="line"><span style="color:#FFAB70">10.</span><span style="color:#E1E4E8"> Next work, ranked by value per hour, with a cost on each row.</span></span>
-<span class="line"><span style="color:#FFAB70">11.</span><span style="color:#E1E4E8"> Three open decisions. Each one is a real fork with a way to decide it.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Rules</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> A single run is not a claim. If the row is one trial, the slide says so, next to the number, not only in the notes.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The notes carry what you will say. They do not carry the only copy of the caveat.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Do not read a table aloud. Talk through two tradeoffs.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Report the slices. A total can hide a model that refuses every hard case.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Validity is not quality. Say the thing the metric does not grade. On this project, that includes facts inside a clarifying question, and whether a person would want the cart.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Rank the next work by value per hour and put a cost on the row. The repeated-trial confirmation comes before a new feature.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Do not edit the validator, the cases, the label checker, the fixtures, or the agent so a slide is easier to defend.</span></span>
-<span class="line"></span>
-<span class="line"><span style="color:#79B8FF;font-weight:bold">## Report back</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The results row the headline number came from, and whether it was one trial or repeated trials.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> The skeptic verdict you honored, and the one sentence that survived.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Which slides you changed.</span></span>
-<span class="line"><span style="color:#FFAB70">-</span><span style="color:#E1E4E8"> Anything you refused to put on a slide, and why.</span></span></code></pre>
-<h2 id="the-example">The example</h2>
-<p>The cart agent is the project this loop was run on. The repo is the work.</p>
-<p>Deep dive</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>When</th><th>Skill</th><th>Done when</th></tr></thead><tbody><tr><td>9:00</td><td><code>/trial-kickoff</code></td><td><code>DESIGN.md</code> is written, and the three questions are on the table</td></tr><tr><td>9:30</td><td><code>/build-eval</code></td><td>oracle 100, always-none 0, floor recorded</td></tr><tr><td>10:15</td><td><code>/baseline</code></td><td>a real baseline row exists before lunch</td></tr><tr><td>12:30</td><td><code>/error-analysis</code></td><td>a taxonomy and one hypothesis are in <code>NOTES.md</code></td></tr><tr><td>12:45</td><td><code>/iterate</code></td><td>each change has a row and a keep or a revert</td></tr><tr><td>any</td><td><code>/paid-run</code></td><td>the cost was stated, the run is not <code>INVALID</code>, and it is logged</td></tr><tr><td>3:30</td><td><code>/freeze</code></td><td>tests pass, and the claim has been through the skeptic</td></tr><tr><td>4:00</td><td><code>/present</code></td><td><code>slides/check.js</code> is clean, and every slide has notes</td></tr></tbody></table>
+<p>Code freeze is 3:30 unless the problem says otherwise. A baseline number before lunch is not optional. About three changes fit before the freeze. After two changes that do not help, go back to error analysis instead of tuning the prompt again.</p>
+<h3 id="kickoff-and-no-code-yet">Kickoff, and no code yet</h3>
+<p>Read <code>PROMPT.md</code> twice, and anything it points at. List every input, with its fields, its size, and what is missing. Write <code>DESIGN.md</code> to one page.</p>
+<ul>
+<li>The problem: who has it, and what good looks like. Three or four sentences.</li>
+<li>One metric, computable by code. The exact definition, which cases it applies to, and what a pass is. Cost, p95, and a quality judge can sit beside it. They are not the target.</li>
+<li>Assumptions, each one testable. Non-goals, named.</li>
+<li>Three questions whose answers change the design. Which error costs more. What counts as success on an ambiguous or impossible input. Whether the provided data represents the held-out set, and what the spend budget is.</li>
+<li>A plan through the freeze, with an exit criterion on every block.</li>
+</ul>
+<p>Fill the specifics block at the top of <code>CLAUDE.md</code>: the problem in one line, the metric, the entry point, the budget, and the freeze time. Commit <code>Kickoff: design + metric</code>. Stop and show the page. Do not start building until told to go.</p>
+<p>Call these out if they are true: the metric needs a model to compute, the given data has no negative cases, no budget is stated, or a pass is ambiguous.</p>
+<h3 id="the-eval-before-the-system">The eval, before the system</h3>
+<p>The number is only as good as the harness. <code>evals/cases.jsonl</code> is one JSON object per line: <code>id</code>, <code>bucket</code>, <code>input</code>, <code>expected</code>, and <code>why</code>. Start from every example that came with the problem, then write more until there are 30 to 50.</p>
+<p>Buckets exist so the score can be split. <code>typical</code>. <code>hard</code> or <code>edge</code>, for a tight constraint, a boundary, or a trap that looks valid. <code>should_refuse</code> or <code>impossible</code>, where the right outcome is to ask or decline. <code>ambiguous</code>, where a fact is missing or the request contradicts itself. Negatives matter. If 40% of cases expect a refusal, a system that always refuses scores 40%, so the total is never reported alone.</p>
+<p>If a label can be computed, by a solver or a constraint check, write the checker and prove every label. Hand labels go wrong. <code>.venv/bin/python evals/check_cases.py</code> has to pass.</p>
+<p><code>evals/scorer.py</code> is the metric. Deterministic checks first: correctness, schema, constraints, grounding. A fact or an id that the user sees has to come from a tool or a data source in that run. Each check returns true, false, or <code>None</code> when it does not apply, so it cannot pass for free. The return is <code>passed</code>, <code>score</code>, <code>checks</code>, and <code>failed</code>. One headline number. If quality needs a judgment, an LLM judge is a second number, calibrated on about 20 cases labeled by hand. It is never the headline.</p>
+<p>Prove the harness before any paid call. Oracle is 100. Always-none is 0. Crasher is 0, and every case is an error. Then add a floor to <code>evals/baselines.py</code>, rules or a regex, no model, and record it. That is the number the real system has to beat.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#F97583">for</span><span style="color:#E1E4E8"> s </span><span style="color:#F97583">in</span><span style="color:#9ECBFF"> oracle</span><span style="color:#9ECBFF"> always_none</span><span style="color:#9ECBFF"> crasher</span><span style="color:#E1E4E8">; </span><span style="color:#F97583">do</span></span>
+<span class="line"><span style="color:#B392F0">  .venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --system</span><span style="color:#9ECBFF"> evals.baselines:</span><span style="color:#E1E4E8">$s </span><span style="color:#79B8FF">--no-record</span></span>
+<span class="line"><span style="color:#F97583">done</span></span>
+<span class="line"><span style="color:#B392F0">.venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --system</span><span style="color:#9ECBFF"> evals.baselines:floor</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "floor"</span></span></code></pre>
+<p>Commit <code>Eval set + scorer</code>. After this commit, cases and the scorer are not edited to move a number. A label that is genuinely wrong is fixed in the open: say so in <code>NOTES.md</code>, and re-run every row that will be compared.</p>
+<h3 id="the-baseline">The baseline</h3>
+<p>The simplest shape that could work. One model call into a structured output, or, when tools are required, <code>examples/agent_example.py</code> copied into <code>src/system.py</code> with this problem’s tools. Exactly two terminal tools, one for done and one for ask. <code>src/agent_loop.py</code> already nudges once when the model stops in prose, runs same-turn work tools before the terminal tool, keeps the spend on an error, and stops at the time budget. No router, no second model, no memory, and no retrieval yet. Each of those needs an error analysis that says the single loop cannot see enough.</p>
+<p>The system prompt is static, so it caches. Per-request values go in the user message. The prompt states policy. It does not mention eval cases, and it does not recite the scorer. Model and effort come from <code>TRIAL_MODEL</code> and <code>TRIAL_EFFORT</code>.</p>
+<p>Tests use the fake client in <code>tests/fakes.py</code>: the request shape, one path that works, one that fails. <code>.venv/bin/python -m pytest -q</code>, then commit. <code>/paid-run smoke</code> runs three cases and prints the usage. Read every output. The cost per case should be sane, and cache reads should be above zero after the first call when the system calls the model more than once. Then <code>/paid-run full</code> with a label like <code>baseline: claude-opus-5-5 medium</code>. Append the row to <code>NOTES.md</code> and go to error analysis.</p>
+<p>If most cases error, fix the plumbing. Errors are infrastructure until they are shown to be something else.</p>
+<h3 id="reading-the-failures">Reading the failures</h3>
+<p>Load the newest <code>results/*.jsonl</code> whose row in <code>results/RESULTS.md</code> is not <code>INVALID</code>. For each failure, read the input, the output, the expected value, which checks failed, the note, the error, and the trace. Read every failure if there are 20 or fewer. Otherwise read 20, spread across buckets, and paste the real output rather than a paraphrase.</p>
+<p>Group them into two to five categories by root cause. “Treats ingredients as a meal” is a cause. “The servings check failed” is a symptom. Counts, and one or two case ids, per category. Then say which kind it is: a bug in the plumbing, a policy the prompt never states, a thing the model cannot do, or a label problem. A label problem is reported. It is not quietly fixed.</p>
+<p>Pick one change for the biggest fixable group, and name the cases it should flip, and what must not move. Write the taxonomy and that choice into <code>NOTES.md</code>.</p>
+<h3 id="one-change">One change</h3>
+<p>State the change and the hypothesis in one line. Commit first. The implementer’s worktree is cut from the last commit, so uncommitted work is invisible to it.</p>
+<p>A one-line prompt change can be made directly. Anything larger goes to the implementer, with the change, the files, the constraint that <code>evals/</code> is frozen, and the eval command. At most two at once, and only on different files. Read the diff, then <code>git merge</code> the branch it names.</p>
+<p><code>pytest</code>, then <code>/paid-run full</code> with a label that says what changed. Compare with the previous row by case id. Keep or revert, and write why:</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>HH:MM | change | score (per bucket), $/case, p95, errors | keep/revert | why</span></span></code></pre>
+<p>Before a number goes on a slide, the skeptic gets the claim in the form “X raised the score from A to B because Y.” If the gain is under about 10 points, or it rests on one trial, <code>/paid-run confirm</code> runs three trials first.</p>
+<h3 id="freeze">Freeze</h3>
+<p>Stop features. Revert anything half-done. If the best row is not three trials yet and the budget allows, confirm it. Otherwise the number is labeled “single run” everywhere it appears. The skeptic runs on the final claim, and the sentence that survives is the one that gets repeated.</p>
+<p><code>pytest</code>. Then <code>git diff</code> of <code>evals/</code> from the eval commit, to show the scorer and the cases are unchanged, or that every change is explained in <code>NOTES.md</code>. The README has to be enough for someone else to rerun it: what it does, setup, eval, the results table, and the known holes. Write down one happy-path command and one interesting failure. <code>NOTES.md</code> gets a “what I would do next” list, ranked by value per hour, with a cost on each row. Commit <code>Freeze</code>, then <code>/present</code>.</p>
+<h3 id="the-deck">The deck</h3>
+<p>About eleven slides. One claim per slide, and the title is the claim, short enough to sit on one line. Every figure traces to a row in <code>results/RESULTS.md</code> or a line in <code>NOTES.md</code>. Nothing is invented.</p>
+<ol>
+<li>The result in one number, with the caveat.</li>
+<li>The problem and the one metric, plus assumptions and non-goals.</li>
+<li>What was built, as text beside a figure.</li>
+<li>How it was evaluated: the buckets, and the harness self-tests.</li>
+<li>The results table: floor, baseline, then each change, with the score, the buckets, dollars per case, and p95.</li>
+<li>The error analysis, baseline against after.</li>
+<li>Tradeoffs: chose, over, because, revisit if.</li>
+<li>How the work was split, including what was caught before any money was spent.</li>
+<li>What would run for real, as a diagram plus three or four numbered tradeoffs.</li>
+<li>Next work, ranked by value per hour, with a cost.</li>
+<li>Three open decisions, each with a way to decide it.</li>
+</ol>
+<p>Copy <code>slides/build.py</code> to <code>slides/deck.py</code>. Keep the CSS, the helpers, and the script. Set the output to <code>slides/deck.html</code> and run <code>python3 slides/deck.py</code>. On a 1280×720 slide the body is at least 24px and nothing is under 16px. Type is not shrunk to fit. Cut words, or split the slide. Diagrams use <code>node</code>, <code>group</code>, <code>edge</code>, and <code>lab</code>. Blue is the thing being discussed. Grey is external. Green is a success or an end state. Yellow is in progress. Red is a failure or a fallback. A solid arrow is a call. A dashed arrow is async or optional. A red arrow is a failure path. Verbs go on the arrows, and labels do not touch them.</p>
+<p>Speaker notes on every slide say what to say, and which caveat to raise. Serve the folder and paste <code>slides/check.js</code> into the browser console. Fix what it reports, then look at every slide.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#B392F0">python3</span><span style="color:#9ECBFF"> slides/deck.py</span></span>
+<span class="line"><span style="color:#B392F0">python3</span><span style="color:#79B8FF"> -m</span><span style="color:#9ECBFF"> http.server</span><span style="color:#79B8FF"> -d</span><span style="color:#9ECBFF"> slides</span><span style="color:#79B8FF"> 8765</span></span></code></pre>
+<p>The layouts the deck is built from:</p>
 <iframe class="deck" src="/decks/slide-template.html" title="Deep-dive slide template"></iframe>
-<p>Readout</p>
-<iframe class="deck" src="/decks/template.html" title="Readout deck"></iframe>
-<p>Cart agent</p>
+<h2 id="spending-money">Spending money</h2>
+<p><code>/paid-run</code> takes <code>smoke</code>, <code>full "label"</code>, or <code>confirm "label"</code>. State the cost before the command: dollars per case from the last <code>results/smoke.jsonl</code>, times cases, times trials. If there is no smoke result yet, the mode is <code>smoke</code>. If the estimate is over about $5, or over 20% of the budget that is left, stop and ask.</p>
+<p>The key is prefixed on the command and never echoed.</p>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#B392F0"> \</span></span>
+<span class="line"><span style="color:#9ECBFF">  .venv/bin/python</span><span style="color:#9ECBFF"> smoke.py</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#B392F0"> \</span></span>
+<span class="line"><span style="color:#9ECBFF">  .venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --system</span><span style="color:#9ECBFF"> src.system:run</span><span style="color:#79B8FF"> --workers</span><span style="color:#79B8FF"> 4</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;what changed>"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#B392F0"> \</span></span>
+<span class="line"><span style="color:#9ECBFF">  .venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --system</span><span style="color:#9ECBFF"> src.system:run</span><span style="color:#79B8FF"> --trials</span><span style="color:#79B8FF"> 3</span><span style="color:#79B8FF"> --workers</span><span style="color:#79B8FF"> 4</span><span style="color:#79B8FF"> --label</span><span style="color:#9ECBFF"> "&#x3C;claim>"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#E1E4E8">ANTHROPIC_API_KEY</span><span style="color:#F97583">=</span><span style="color:#9ECBFF">"$(</span><span style="color:#B392F0">security</span><span style="color:#9ECBFF"> find-generic-password </span><span style="color:#79B8FF">-s</span><span style="color:#9ECBFF"> anthropic-api-key </span><span style="color:#79B8FF">-w</span><span style="color:#9ECBFF">)"</span><span style="color:#B392F0"> \</span></span>
+<span class="line"><span style="color:#9ECBFF">  .venv/bin/python</span><span style="color:#9ECBFF"> evals/run_eval.py</span><span style="color:#79B8FF"> --system</span><span style="color:#9ECBFF"> src.system:run</span><span style="color:#79B8FF"> --ids</span><span style="color:#9ECBFF"> c01</span><span style="color:#9ECBFF"> c02</span><span style="color:#79B8FF"> --no-record</span></span></code></pre>
+<p>One run, in the foreground. A second copy is not started while the first is still going. <code>INVALID</code> means more than 10% of rows failed with an infrastructure error: connection, timeout, overloaded, rate limit, internal server. That score is not reported. Fix the cause and re-run. A refusal, a turn limit, or a missing terminal tool is a real failure, and it counts. Compare the logged dollars with the estimate. Append the <code>NOTES.md</code> line, and commit <code>RESULTS.md</code> and <code>NOTES.md</code>.</p>
+<p><code>--no-record</code> writes neither a jsonl nor a table row. That is the flag for a debug run and for a skeptic who is re-measuring. With about 40 cases, under about five points is noise. A number that will be repeated needs <code>--trials 3</code> and the printed ±, or it is labeled a single run. The score is always shown per bucket.</p>
+<p>Defaults, if the environment does not override them: <code>TRIAL_MODEL=claude-opus-5-5</code> and <code>TRIAL_EFFORT=medium</code>. Swapping either one is a rerun, not a patch.</p>
+<h2 id="the-model">The model</h2>
+<p><code>src/llm.py</code> is the only file that imports the SDK. Every call logs tokens, cache reads, dollars, and latency. An unknown model costs nothing until its prices are written in <code>PRICES</code>, which is the reminder to write them down before quoting a dollar figure. The prices in the file are list prices. Check the console after the smoke run before a dollar amount goes on a slide. The cache-write price is an assumption, 1.25× input for a five-minute cache.</p>
+<p>On Opus 5.5 there is no <code>thinking</code> parameter. Sending <code>disabled</code> returns 400, because thinking is always on. There is no forced <code>tool_choice</code>. That is also a 400. Effort goes in <code>output_config</code>. There is no <code>temperature</code>.</p>
+<p>A static system prompt plus <code>cache_control</code> set to <code>ephemeral</code> is what turns caching on. Per-request values stay in the user message. The assistant <code>content</code> is appended unchanged. All tool results go back in one user message. <code>refusal</code>, <code>max_tokens</code>, and <code>pause_turn</code> are handled, not ignored.</p>
+<p>The contract the runner calls is <code>run(inp, ctx)</code>. It returns <code>output</code>, <code>usage</code> with <code>llm_calls</code> and <code>cost_usd</code>, and optionally <code>note</code> and <code>trace</code>. The artifact that gets scored is the output of that contract, not a sentence read generously. No file under <code>src/</code> reads <code>evals/</code>. The system never sees <code>expected</code> or <code>bucket</code>.</p>
+<h2 id="the-two-roles">The two roles</h2>
+<p>The implementer is an Opus 5.5 session in its own git worktree, capped at 60 turns. It gets one change and the eval command. If either is missing, it stops. It does not edit the eval set, the scorer, or the data that came with the problem. It returns the diff, the eval row, and the branch name. Review the diff, then merge. The file is <code>.claude/agents/implementer.md</code>.</p>
+<p>The skeptic is an Opus session with read, search, and shell. It changes no files. It assumes the headline is wrong, and it looks for leakage, for a prompt that only works on the eval set, for a cherry-picked run, for a gain inside the noise, for a score that rose because the system took the easy outcome more often, for an edit to the harness, and for a quality win that hid a worse bill. Its verdict is HOLDS, HOLDS WITH CAVEATS, or DOES NOT HOLD, plus the one sentence that survives. It may re-run once, with <code>--no-record</code>, and only if variance is the open question. The file is <code>.claude/agents/skeptic.md</code>.</p>
+<h2 id="one-run-of-it">One run of it</h2>
+<p>The cart agent is the project this loop was run on. A customer describes a meal. The agent returns one store’s cart, or it asks one question. The metric is valid-cart rate. The code is <a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a>. The deck is this run.</p>
 <iframe class="deck" src="/decks/cart-agent.html" title="Cart agent deck"></iframe>
-<p><a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a></p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code><span class="line"><span>cart-agent</span></span>
-<span class="line"><span>├── CLAUDE.md</span></span>
-<span class="line"><span>├── README.md</span></span>
-<span class="line"><span>├── NOTES.md</span></span>
-<span class="line"><span>├── DESIGN.md</span></span>
-<span class="line"><span>├── PROMPT.md</span></span>
-<span class="line"><span>├── .claude/agents/implementer.md</span></span>
-<span class="line"><span>├── .claude/agents/skeptic.md</span></span>
-<span class="line"><span>├── .claude/agents/presenter.md</span></span>
-<span class="line"><span>├── trial/agent.py</span></span>
-<span class="line"><span>├── trial/tools.py</span></span>
-<span class="line"><span>├── trial/llm.py</span></span>
-<span class="line"><span>├── evals/validator.py</span></span>
-<span class="line"><span>├── evals/cases.jsonl</span></span>
-<span class="line"><span>├── evals/oracle.py</span></span>
-<span class="line"><span>├── evals/run_eval.py</span></span>
-<span class="line"><span>├── evals/baselines.py</span></span>
-<span class="line"><span>├── evals/check_labels.py</span></span>
-<span class="line"><span>├── data/</span></span>
-<span class="line"><span>├── tests/</span></span>
-<span class="line"><span>├── results/RESULTS.md</span></span>
-<span class="line"><span>├── slides/slide-template/</span></span>
-<span class="line"><span>├── slides/template.html</span></span>
-<span class="line"><span>├── slides/deck.html</span></span>
-<span class="line"><span>├── smoke_test.py</span></span>
-<span class="line"><span>├── pytest.ini</span></span>
-<span class="line"><span>└── requirements.txt</span></span></code></pre> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
+<p>The harness, before any model number, scored a label-reading cheater at 100, an always-clarify policy at 40, a system that invented an id at 0, and a keyword floor at 45. Always-clarify landing on 40 is the share of cases where a question is the right outcome.</p>
+<p>One run of 40, not yet three trials. The baseline was 85% (typical 100, tight 70, impossible 62, ambiguous 100), at $0.057 a task, 4.1 calls, p95 16s. One sentence, that a meal is ready-to-eat mains and ingredients are allowed only when the customer asked to cook, scored 97.5% (100 / 90 / 100 / 100), at $0.049, 3.7 calls, p95 12s. It fixed five cases and broke none. A sign test on that is about p=0.06. The skeptic’s verdict was HOLDS WITH CAVEATS. It becomes a claim after three trials, not before.</p>
+<p>The six baseline misses were one cause. Dinner was filled with ingredients or snacks, and requests that could not be met were quietly rewritten into a different meal. The cases that sentence might get wrong are still open: breakfast, a request for ingredients, and groceries for a week. A party request is open too, because “party” was never defined as mains, and the label does not get edited to make the sentence pass.</p>
+<p>Three bugs the kit now refuses, because none of them show up in a happy path: a missing terminal tool was scored as a successful refusal, items added in the same turn as the terminal tool were dropped, and calls that outlived the runner kept spending money that was not in the row.</p> </div> </article>  <footer class="site-footer"> <div class="term-art"> <p class="term-prompt">haily@yevklnekqt:~$ ./beaver</p> <img class="term-pixel" src="/images/beaver.png?v=solid" width="64" height="40" alt=""> </div> <p class="footer-copy">
 © 2026 Haily Nguyen
 <span class="footer-links"> <a href="https://github.com/hailyngx" target="_blank" rel="noreferrer">GitHub</a> <a href="https://www.linkedin.com/in/haily-nguyen/" target="_blank" rel="noreferrer">LinkedIn</a> </span> </p> </footer> </div> <div class="portrait-view" data-portrait-view hidden> <img src="/images/haily.png" alt="Haily Nguyen"> </div> <script>
       (function () {
