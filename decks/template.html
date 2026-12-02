@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deck template</title>
+<style>
+  :root {
+    --ink: #1d1d1f; --muted: #5f6368; --line: #e3e3e6; --bg: #ffffff; --page: #f4f4f6;
+    --accent: #d6371f; --good: #1e7d4f; --bad: #b3261e; --warn: #8a5a00; --chip: #f1f1f4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  .deck { height: 100%; display: flex; align-items: center; justify-content: center; }
+  .slide { display: none; flex: none; width: 1280px; height: 720px; background: var(--bg); padding: 56px 72px 48px;
+    position: relative; box-shadow: 0 2px 24px rgba(0,0,0,.08); border-radius: 6px; overflow: hidden;
+    transform-origin: center center; }
+  .slide.active { display: flex; flex-direction: column; }
+  .kicker { font-size: 14px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+  h1 { font-size: 44px; line-height: 1.12; margin: 0 0 18px; font-weight: 700; letter-spacing: -.01em; }
+  h2 { font-size: 34px; line-height: 1.15; margin: 0 0 22px; font-weight: 700; letter-spacing: -.01em; }
+  h3 { font-size: 19px; margin: 0 0 8px; }
+  p, li { font-size: 21px; }
+  ul { margin: 0; padding-left: 24px; } li { margin: 0 0 10px; }
+  .muted { color: var(--muted); } .small { font-size: 16px; } .tiny { font-size: 13px; }
+  .good { color: var(--good); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; background: #fff; }
+  .card p, .card li { font-size: 18px; }
+  table { border-collapse: collapse; width: 100%; font-size: 19px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.hl td { background: #fbf3f1; font-weight: 600; }
+  .big { font-size: 96px; font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+  .chip { display: inline-block; background: var(--chip); border-radius: 999px; padding: 2px 12px; font-size: 15px; margin: 0 6px 6px 0; }
+  .quote { border-left: 4px solid var(--line); padding: 6px 0 6px 16px; color: #333; font-size: 18px; margin: 8px 0; }
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 20px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .flow { display: flex; align-items: stretch; gap: 14px; margin: 6px 0 18px; }
+  .box { border: 2px solid var(--ink); border-radius: 8px; padding: 12px 14px; font-size: 17px; flex: 1; background: #fff; }
+  .box.soft { border-color: var(--line); background: #fafafa; }
+  .box.acc { border-color: var(--accent); }
+  .arrow { align-self: center; font-size: 26px; color: var(--muted); }
+  .sd { margin-bottom: 10px; }
+  .lane-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+  .sd-row { display: flex; align-items: stretch; gap: 10px; }
+  .node { flex: 1; border: 2px solid var(--ink); border-radius: 8px; padding: 6px 12px; background: #fff; font-size: 15px; line-height: 1.3; }
+  .node b { display: block; font-size: 16px; margin-bottom: 2px; }
+  .node span { color: var(--muted); font-size: 13.5px; }
+  .node.soft { border-color: var(--line); background: #fafafa; }
+  .node.acc { border-color: var(--accent); }
+  .node.gate { border-color: var(--good); background: #f3faf6; }
+  .node.wide { font-size: 14.5px; } .node.wide b { display: inline; }
+  .tag { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .arr { align-self: center; color: var(--muted); font-size: 20px; }
+  .od .card { padding: 12px 16px; } .od h3 { font-size: 17px; margin-bottom: 4px; } .od p { font-size: 14.5px; margin: 0 0 6px; line-height: 1.35; }
+  table.tt { font-size: 15px; } table.tt th { font-size: 12px; padding: 6px 10px; } table.tt td { padding: 5px 10px; }
+  svg.arch { width: 100%; height: auto; display: block; }
+  svg.arch .n rect { fill: #fff; stroke: #1d1d1f; stroke-width: 2; }
+  svg.arch .n.soft rect { fill: #fafafa; stroke: #d9d9de; }
+  svg.arch .n.acc rect { stroke: #d6371f; }
+  svg.arch .n.gate rect { fill: #f3faf6; stroke: #1e7d4f; }
+  svg.arch .t { font-size: 18px; font-weight: 700; text-anchor: middle; fill: #1d1d1f; }
+  svg.arch .s { font-size: 14px; text-anchor: middle; fill: #5f6368; }
+  svg.arch .lane { font-size: 12px; font-weight: 600; letter-spacing: .08em; fill: #5f6368; }
+  svg.arch .e { stroke: #8a8f98; stroke-width: 2; fill: none; }
+  svg.arch .e.dash { stroke-dasharray: 6 5; }
+  svg.arch .band { fill: #fafafa; stroke: #d9d9de; stroke-width: 1.5; stroke-dasharray: 6 5; }
+  svg.arch .loop { font-size: 17px; font-weight: 600; text-anchor: middle; fill: #1d1d1f; word-spacing: 2px; }
+  svg.arch .badge circle { fill: #d6371f; }
+  svg.arch .badge text { fill: #fff; font-size: 14px; font-weight: 700; text-anchor: middle; }
+  .tradeoffs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 14px; }
+  .tradeoffs > div { display: flex; gap: 10px; align-items: flex-start; }
+  .tradeoffs .bn { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #d6371f; color: #fff;
+    font-size: 14px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .tradeoffs span b { display: block; font-size: 16px; }
+  .tradeoffs em { font-style: normal; color: #5f6368; font-size: 14.5px; }
+  .notes { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 38vh; overflow: auto;
+    background: #111; color: #eee; padding: 16px 24px; font-size: 16px; line-height: 1.5; z-index: 10; }
+  body.show-notes .notes.current { display: block; }
+  .hint { position: fixed; bottom: 8px; right: 14px; font-size: 12px; color: var(--muted); }
+  @media (max-height: 820px), (max-width: 1340px) { .hint { display: none; } }
+
+  /* ---- polish layer: one type scale. titles 48/32 · body 20 · secondary 17 · caption 14 · micro 12 ---- */
+  :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  html, body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; font-feature-settings: "tnum" 1; }
+  .slide { padding: 52px 64px 56px; border-radius: 4px; }
+  .kicker { font: 600 12px/1 var(--mono); letter-spacing: .1em; margin-bottom: 14px; }
+  h1 { font-size: 48px; font-weight: 650; letter-spacing: -.02em; line-height: 1.1; }
+  h2 { font-size: 32px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2; margin: 0 0 6px; }
+  h3 { font-size: 20px; font-weight: 650; line-height: 1.3; margin: 0 0 10px; }
+  p, li { font-size: 20px; line-height: 1.45; }
+  ul { padding-left: 22px; } li { margin: 0 0 12px; } li:last-child { margin-bottom: 0; } li::marker { color: var(--accent); }
+  .small, p.small, ul.small li, .small li { font-size: 17px; }
+  .tiny { font-size: 14px; }
+  .muted.small { line-height: 1.45; }
+  .cols { gap: 56px; } .cols3 { gap: 20px; }
+  .card { padding: 22px 24px; border-radius: 10px; border-color: #e6e6ea; }
+  .card h3 { margin-bottom: 8px; }
+  .card p, .card li { font-size: 17px; line-height: 1.5; }
+  .card p + p { margin-top: 12px; }
+  .cols:has(> .card), .cols3:has(> .card) { align-items: stretch; }
+  table { font-size: 17px; }
+  table.small { font-size: 17px; }
+  th { font: 600 12px/1.2 var(--mono); letter-spacing: .08em; padding: 10px 14px; border-bottom: 1.5px solid var(--ink); }
+  td { padding: 13px 14px; line-height: 1.4; }
+  td:first-child, th:first-child { padding-left: 0; } td:last-child, th:last-child { padding-right: 0; }
+  tr.hl td { background: #fbf1ee; } tr.hl td:first-child { padding-left: 10px; }
+  .foot { left: 64px; right: 64px; bottom: 22px; font: 12px var(--mono); letter-spacing: .02em; }
+  .big { font-size: 128px; font-weight: 700; letter-spacing: -.04em; }
+  .lane-label { font: 600 12px/1 var(--mono); letter-spacing: .1em; }
+  .tradeoffs { gap: 24px; margin-top: 22px; }
+  .tradeoffs span b { font-size: 17px; margin-bottom: 2px; } .tradeoffs em { font-size: 14px; }
+  .tradeoffs .bn { width: 24px; height: 24px; font-size: 12px; }
+  /* ---- presentation sizes (1280px canvas: pt = px × 0.75): titles 60/40 · body 24 · secondary 20 · min 16 ---- */
+  h1 { font-size: 60px; } h2 { font-size: 40px; }
+  h3 { font-size: 24px; }
+  p, li { font-size: 24px; } li { margin-bottom: 14px; }
+  .small, p.small, ul.small li, .small li { font-size: 20px; }
+  .tiny { font-size: 16px; }
+  .card p, .card li { font-size: 20px; }
+  table, table.small { font-size: 20px; }
+  th { font-size: 16px; }
+  .kicker, .lane-label { font-size: 16px; }
+  .foot { font-size: 16px; }
+  .big { font-size: 140px; }
+  .tradeoffs span b { font-size: 20px; } .tradeoffs em { font-size: 16px; }
+  .tradeoffs .bn { width: 30px; height: 30px; font-size: 16px; }
+  svg.arch .t { font-size: 20px; } svg.arch .s { font-size: 16px; } svg.arch .lane { font-size: 16px; }
+  svg.arch .loop { font-size: 20px; } svg.arch .badge text { font-size: 16px; }
+  /* vertical rhythm: the body block sits centred between the title and the footer */
+  .slide > h1 + *, .slide > h2 + * { margin-top: auto !important; }
+  .slide > :nth-last-child(3) { margin-bottom: auto; }
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { background: #fff; } .hint, .notes { display: none !important; }
+    .deck { display: block; height: auto; } .slide { display: flex !important; flex-direction: column; box-shadow: none; border-radius: 0; transform: none !important; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+<div class="hint">← → to move · N for speaker notes · P to print/PDF</div>
+<div class="deck" id="deck">
+
+<section class="slide">
+  <div class="kicker">Deck template</div>
+  <h1>The task, the number, and the caveat</h1>
+  <div class="cols">
+    <div>
+      <div class="big">00%</div>
+      <p class="muted" style="margin-top:8px">the metric, on n cases<br>one run is not a claim</p>
+    </div>
+    <div class="card">
+      <ul>
+        <li>Cost and calls, beside the number</li>
+        <li>What this run does not claim yet</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>Task</span><span>1</span></div>
+  <div class="notes">Say the caveat in the same breath as the number. The notes are not the only copy of it.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Metric</div>
+  <h2>What a pass requires</h2>
+  <div class="cols3">
+    <div class="card"><h3>Pass</h3><p>Every applicable check. A check that does not apply is not a pass.</p></div>
+    <div class="card"><h3>Assumptions</h3><p>What the number treats as given.</p></div>
+    <div class="card"><h3>Non-goals</h3><p>What this metric does not grade.</p></div>
+  </div>
+  <div class="foot"><span>Metric</span><span>2</span></div>
+  <div class="notes">Name the number, the assumptions, and the non-goals. Do not read a definition aloud.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Loop</div>
+  <h2>Request, agent, tools, and how a task ends</h2>
+  <div class="cols3">
+    <div class="card"><h3>One score</h3><p>Code computes it. A refusal cannot hide in the average.</p></div>
+    <div class="card"><h3>One change</h3><p>Cost and latency sit beside the metric.</p></div>
+    <div class="card"><h3>One ending</h3><p>A terminal tool ends the task. Prose does not.</p></div>
+  </div>
+  <div class="foot"><span>Loop</span><span>3</span></div>
+  <div class="notes">Walk the loop once. Spend the time on the three properties, not the tool list.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Slices</div>
+  <h2>The slices, and the harness before any paid call</h2>
+  <table>
+    <tr><th>Fake agent</th><th class="num">Required</th><th>A miss would mean</th></tr>
+    <tr><td>Reads the labels</td><td class="num">100</td><td>The labels and the validator disagree</td></tr>
+    <tr><td>Always refuses</td><td class="num">that share</td><td>Refusal is being rewarded where it should act</td></tr>
+    <tr><td>Invents an unseen id</td><td class="num">0</td><td>Grounding is not checked</td></tr>
+    <tr><td>No model</td><td class="num">the floor</td><td>There is nothing for the model to beat</td></tr>
+  </table>
+  <div class="foot"><span>Eval</span><span>4</span></div>
+  <div class="notes">Report the slices. A total can hide a model that refuses every hard case.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Results</div>
+  <h2>Floor, baseline, and the one change</h2>
+  <div class="cols">
+    <div class="card"><h3>What holds</h3><p>The one change, the slices, and which cases flipped.</p></div>
+    <div class="card"><h3>Not a claim yet</h3><p>A single run. Repeated trials, with the printed ±, come before the sentence gets repeated.</p></div>
+  </div>
+  <div class="foot"><span>Results</span><span>5</span></div>
+  <div class="notes">One card for what holds. One card for what is not a claim yet.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Errors</div>
+  <h2>One root cause</h2>
+  <table>
+    <tr><th>Case</th><th>Before</th><th>After</th></tr>
+    <tr><td>id</td><td>what it did</td><td>what it does</td></tr>
+    <tr><td>id</td><td>what it did</td><td>what it does</td></tr>
+    <tr class="hl"><td colspan="3">One cause that explains the rows. Not a list of patches.</td></tr>
+  </table>
+  <div class="foot"><span>Errors</span><span>6</span></div>
+  <div class="notes">A few rows, then the cause. Do not tour every miss.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Tradeoffs</div>
+  <h2>Chose, over, because, revisit if</h2>
+  <div class="tradeoffs">
+    <div><div class="bn">1</div><span><b>Chose</b><em>the option that shipped</em></span></div>
+    <div><div class="bn">2</div><span><b>Over</b><em>the alternative</em></span></div>
+    <div><div class="bn">3</div><span><b>Because</b><em>the reason</em></span></div>
+    <div><div class="bn">4</div><span><b>Revisit if</b><em>the condition</em></span></div>
+  </div>
+  <div class="foot"><span>Tradeoffs</span><span>7</span></div>
+  <div class="notes">Talk through two tradeoffs. Name one gap the metric does not catch.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">How the work was split</div>
+  <h2>What review found before any paid call</h2>
+  <div class="cols3">
+    <div class="card"><h3>Implementer</h3><p>One change, in its own worktree.</p></div>
+    <div class="card"><h3>Skeptic</h3><p>Tries to break the number. Changes no files.</p></div>
+    <div class="card"><h3>Before the bill</h3><p>The bugs a happy path does not show.</p></div>
+  </div>
+  <div class="foot"><span>Work</span><span>8</span></div>
+  <div class="notes">The split, then what the review caught before any paid call.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Production</div>
+  <h2>The online path, and the loop back into the eval</h2>
+  <div class="cols3">
+    <div class="card"><h3>1</h3><p>What runs online.</p></div>
+    <div class="card"><h3>2</h3><p>The model and the tools under it.</p></div>
+    <div class="card"><h3>3</h3><p>What goes back into the eval.</p></div>
+  </div>
+  <div class="foot"><span>Production</span><span>9</span></div>
+  <div class="notes">Number the tradeoffs. Cheap where it can be, deterministic where it must be.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Next</div>
+  <h2>Ranked by value per hour</h2>
+  <table>
+    <tr><th></th><th>Work</th><th>Question</th><th class="num">Cost</th></tr>
+    <tr class="hl"><td>1</td><td>Repeated trials on the number</td><td>Does it hold?</td><td class="num">$</td></tr>
+    <tr><td>2</td><td>The next change</td><td>What it would answer</td><td class="num">$</td></tr>
+    <tr><td>3</td><td>The one after that</td><td>What it would answer</td><td class="num">$</td></tr>
+  </table>
+  <div class="foot"><span>Next</span><span>10</span></div>
+  <div class="notes">Confirmation before a new feature. Every row has a cost.</div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Open decisions</div>
+  <h2>Three forks, each with a way to decide it</h2>
+  <div class="cols3">
+    <div class="card"><h3>One</h3><p>The fork, and what would settle it.</p></div>
+    <div class="card"><h3>Two</h3><p>The fork, and what would settle it.</p></div>
+    <div class="card"><h3>Three</h3><p>The fork, and what would settle it.</p></div>
+  </div>
+  <div class="foot"><span>Open</span><span>11</span></div>
+  <div class="notes">End on three real decisions. Each one has a way to decide it.</div>
+</section>
+
+</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const notes = slides.map(s => s.querySelector('.notes'));
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function fit() {
+    const s = Math.min(window.innerWidth / 1320, window.innerHeight / 760);
+    slides.forEach(el => el.style.transform = `scale(${Math.min(s, 1.4)})`);
+  }
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    notes.forEach((nt, k) => nt && nt.classList.toggle('current', k === i));
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) show(i + 1);
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) show(i - 1);
+    else if (e.key === 'Home') show(0);
+    else if (e.key === 'End') show(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') document.body.classList.toggle('show-notes');
+    else if (e.key.toLowerCase() === 'p') window.print();
+  });
+  document.getElementById('deck').addEventListener('click', e => show(e.clientX > window.innerWidth / 2 ? i + 1 : i - 1));
+  window.addEventListener("resize", fit);
+  window.addEventListener("hashchange", () => show((parseInt(location.hash.slice(1)) || 1) - 1));
+  fit(); show(i);
+</script>
+</body>
+</html>
