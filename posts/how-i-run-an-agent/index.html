@@ -178,7 +178,7 @@
 <li>Three open decisions. Each one is a real fork, and each one names how it would be decided.</li>
 </ol>
 <h2 id="a-worked-example-turning-a-sentence-into-a-cart">A worked example: turning a sentence into a cart</h2>
-<p>A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store’s cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by <code>evals/validator.py</code>. The filled deck for this project is <a href="/decks/cart-agent.html">the cart-agent deck</a>.</p>
+<p>A customer describes a meal, with a headcount, a diet, a budget, and a deadline. The agent returns one store’s cart, or it asks one question. Nothing is checked out. The metric is valid-cart rate, scored by <code>evals/validator.py</code>. The code is <a href="https://github.com/hailyngx/cart-agent">hailyngx/cart-agent</a>. The filled deck for this project is <a href="/decks/cart-agent.html">the cart-agent deck</a>.</p>
 <p>The frozen files here are <code>evals/validator.py</code>, <code>evals/cases.jsonl</code>, <code>evals/oracle.py</code>, and <code>data/</code>. <code>oracle.py</code> is an exact min-cost solver, and <code>evals/check_labels.py</code> uses it to prove that every cart label is satisfiable and every impossible label is not. <code>data/make_catalog.py</code> regenerates the seeded catalog. I do not run it to make a case pass.</p>
 <p>The agent is given <code>{id, text, address, now}</code>. A cart passes when the outcome type is <code>cart</code> and every applicable check passes.</p>
 <ul>
