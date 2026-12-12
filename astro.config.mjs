@@ -1,7 +1,7 @@
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-  site: "https://haily.yevklnekqt.blog",
+  site: "https://hailyngx.github.io",
   markdown: {},
   server: {
     host: true,
